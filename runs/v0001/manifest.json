@@ -1,0 +1,52 @@
+{
+  "version_id": "v0001",
+  "created_at": "2026-08-01T19:54:18.950344+00:00",
+  "label": "Framework proof-out: buy-and-hold VTI, 10y real data (VTI vs WMT experiment)",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 28568.9,
+    "gross_return_pct": 185.69870000000003,
+    "net_return_pct": 185.68900000000002,
+    "cagr_pct": 11.064908992128174,
+    "sharpe_ratio": 0.47556607706017595,
+    "max_drawdown_pct": 99.518,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "avg_profit_per_trade": 0.0,
+    "turnover_rate": 0.9677879999999999,
+    "total_commissions": 0.97,
+    "total_fee_drag_pct": 0.0097,
+    "fee_drag_of_gross_pnl_pct": 0.005223515296552964
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0001"
+  ]
+}
