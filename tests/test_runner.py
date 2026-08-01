@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from finance_rsi.engine.buy_and_hold_strategy import BuyAndHoldConfig, BuyAndHoldStrategy
+from finance_rsi.engine.config import CommissionMode, EngineConfig, FeeConfig, SlippageConfig, VenueConfig
+from finance_rsi.engine.data import make_equity_instrument
 from finance_rsi.engine.example_strategy import SmaCrossConfig, SmaCrossStrategy
 from finance_rsi.engine.runner import BacktestRunner
 
@@ -42,3 +45,50 @@ def test_account_never_goes_negative(instrument, bar_type, small_bars, engine_co
     )
     totals = result.account_report["total"].astype(str).str.split(" ").str[0].astype(float)
     assert (totals >= 0).all()
+
+
+def test_equity_curve_tracks_price_after_cash_account_buy_and_hold():
+    """Regression test: account_report["total"] on a CASH account only
+    updates on cash-balance changes (i.e. fills), so after a single
+    buy-and-hold trade it goes flat for the rest of the backtest even
+    though the position's market value keeps moving. equity_curve (from
+    EquityCurveRecorder) must reflect the price trend instead.
+    """
+    from finance_rsi.engine.data import bar_type_1day, generate_synthetic_ohlcv, ohlcv_to_bars
+
+    instrument = make_equity_instrument("VTI", "SIM")
+    bar_type = bar_type_1day(instrument.id)
+    # Strong upward drift so mark-to-market growth is unambiguous.
+    df = generate_synthetic_ohlcv(
+        n_bars=200, freq="1D", drift=0.003, volatility=0.01, start_price=100.0, seed=5
+    )
+    bars = ohlcv_to_bars(
+        df, bar_type, price_precision=instrument.price_precision, size_precision=instrument.size_precision
+    )
+
+    cfg = EngineConfig(
+        fees=FeeConfig(
+            maker_fee_bps=Decimal("0"), taker_fee_bps=Decimal("0"),
+            commission_mode=CommissionMode.FIXED, fixed_commission_per_fill=Decimal("0"),
+            spread_bps=Decimal("0"),
+        ),
+        slippage=SlippageConfig(prob_slippage=Decimal("0"), random_seed=1),
+        venue=VenueConfig(account_type="CASH", starting_balance=Decimal("10000"), currency="USD"),
+    )
+    strategy = BuyAndHoldStrategy(
+        config=BuyAndHoldConfig(instrument_id=instrument.id, bar_type=bar_type)
+    )
+    result = BacktestRunner(cfg).run(
+        instrument=instrument, bar_type=bar_type, bars=bars, strategy=strategy
+    )
+
+    # The bug this guards against: account_report["total"] only changes on
+    # cash-balance events (the buy fill(s), possibly split into partials),
+    # then goes flat for the rest of the 200-bar run even as price moves.
+    account_totals = result.account_report["total"].astype(str).str.split(" ").str[0].astype(float)
+    assert account_totals.nunique() <= 5
+
+    # equity_curve must instead grow with the strong upward price drift.
+    equity = result.equity_curve
+    assert len(equity) > 100
+    assert equity.iloc[-1] > equity.iloc[10] * 1.5

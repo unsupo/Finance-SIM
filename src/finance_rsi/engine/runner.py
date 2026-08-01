@@ -22,6 +22,7 @@ from nautilus_trader.model.objects import Money
 from nautilus_trader.trading.strategy import Strategy
 
 from finance_rsi.engine.config import EngineConfig
+from finance_rsi.engine.equity_recorder import EquityCurveConfig, EquityCurveRecorder
 from finance_rsi.engine.fees import build_fee_model, build_fill_model, build_latency_model
 
 
@@ -31,7 +32,9 @@ class BacktestRunResult:
 
     Report DataFrames follow NautilusTrader's own report schema so
     downstream metrics code isn't coupled to engine internals beyond this
-    one dataclass.
+    one dataclass. ``equity_curve`` is the authoritative per-bar
+    mark-to-market series for metrics (see equity_recorder.py for why
+    ``account_report["total"]`` alone isn't reliable for CASH accounts).
     """
 
     engine_config: EngineConfig
@@ -40,6 +43,7 @@ class BacktestRunResult:
     fills_report: pd.DataFrame
     positions_report: pd.DataFrame
     account_report: pd.DataFrame
+    equity_curve: pd.Series
 
 
 class BacktestRunner:
@@ -88,12 +92,29 @@ class BacktestRunner:
         engine.add_data(bars)
         engine.add_strategy(strategy)
 
+        recorder = EquityCurveRecorder(
+            config=EquityCurveConfig(
+                instrument_id=instrument.id,
+                bar_type=bar_type,
+                venue=venue,
+                currency=currency,
+            )
+        )
+        engine.add_actor(recorder)
+
         try:
             engine.run()
             result = engine.get_result()
             fills_report = engine.trader.generate_order_fills_report()
             positions_report = engine.trader.generate_positions_report()
             account_report = engine.trader.generate_account_report(venue)
+            equity_curve = pd.Series(
+                data=[value for _, value in recorder.records],
+                index=pd.to_datetime(
+                    [ts for ts, _ in recorder.records], unit="ns", utc=True
+                ),
+                name="equity",
+            )
         finally:
             engine.reset()
             engine.dispose()
@@ -105,4 +126,5 @@ class BacktestRunner:
             fills_report=fills_report,
             positions_report=positions_report,
             account_report=account_report,
+            equity_curve=equity_curve,
         )

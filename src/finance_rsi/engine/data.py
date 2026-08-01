@@ -11,7 +11,7 @@ from nautilus_trader.model.currencies import BTC, ETH, USD, USDT
 from nautilus_trader.model.data import Bar, BarSpecification, BarType
 from nautilus_trader.model.enums import AggregationSource, BarAggregation, PriceType
 from nautilus_trader.model.identifiers import InstrumentId, Symbol, Venue
-from nautilus_trader.model.instruments import CurrencyPair
+from nautilus_trader.model.instruments import CurrencyPair, Equity
 from nautilus_trader.model.objects import Price, Quantity
 
 _CURRENCIES = {"USD": USD, "USDT": USDT, "BTC": BTC, "ETH": ETH}
@@ -67,10 +67,51 @@ def make_instrument(
     )
 
 
+def make_equity_instrument(
+    symbol: str,
+    venue_name: str,
+    *,
+    currency: str = "USD",
+    price_precision: int = 2,
+) -> Equity:
+    """Build a whole-share equity instrument (e.g. a listed stock or ETF).
+
+    Unlike :func:`make_instrument` (spot currency pairs, fractional size),
+    equities trade in whole-share lots -- ``size_precision`` is fixed at 0.
+    """
+    venue = Venue(venue_name)
+    instrument_id = InstrumentId(Symbol(symbol), venue)
+    try:
+        ccy = _CURRENCIES[currency]
+    except KeyError as exc:
+        raise ValueError(
+            f"Unsupported currency {exc.args[0]!r}; supported: {sorted(_CURRENCIES)}"
+        ) from exc
+
+    return Equity(
+        instrument_id=instrument_id,
+        raw_symbol=Symbol(symbol),
+        currency=ccy,
+        price_precision=price_precision,
+        price_increment=Price(Decimal(1).scaleb(-price_precision), price_precision),
+        lot_size=Quantity.from_int(1),
+        ts_event=0,
+        ts_init=0,
+    )
+
+
 def bar_type_1min(instrument_id: InstrumentId) -> BarType:
     return BarType(
         instrument_id,
         BarSpecification(1, BarAggregation.MINUTE, PriceType.LAST),
+        AggregationSource.EXTERNAL,
+    )
+
+
+def bar_type_1day(instrument_id: InstrumentId) -> BarType:
+    return BarType(
+        instrument_id,
+        BarSpecification(1, BarAggregation.DAY, PriceType.LAST),
         AggregationSource.EXTERNAL,
     )
 

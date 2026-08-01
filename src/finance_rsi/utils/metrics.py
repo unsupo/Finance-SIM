@@ -95,7 +95,7 @@ def compute_metrics(
     """
     starting_balance = float(run.engine_config.venue.starting_balance)
 
-    equity = run.account_report["total"].map(_parse_money)
+    equity = run.equity_curve
     equity = equity[~equity.index.duplicated(keep="last")].sort_index()
     ending_balance = float(equity.iloc[-1]) if len(equity) else starting_balance
 
