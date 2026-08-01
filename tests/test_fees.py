@@ -1,0 +1,80 @@
+"""CompositeFeeModel is exercised through a real backtest rather than by
+hand-constructing NautilusTrader Order objects: Order/MarketOrder are Cython
+extension types whose fields (like liquidity_side) are only writable by the
+matching engine at fill time, so faking one is both fragile and not
+representative of how the fee model is actually invoked in production.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from finance_rsi.engine.config import CommissionMode, EngineConfig, FeeConfig, SlippageConfig, VenueConfig
+from finance_rsi.engine.example_strategy import SmaCrossConfig, SmaCrossStrategy
+from finance_rsi.engine.runner import BacktestRunner
+from finance_rsi.utils.metrics import compute_metrics
+
+
+def _run(instrument, bar_type, bars, engine_config):
+    strategy = SmaCrossStrategy(
+        config=SmaCrossConfig(
+            instrument_id=instrument.id, bar_type=bar_type, trade_size=Decimal("0.1"),
+            fast_period=5, slow_period=15,
+        )
+    )
+    return BacktestRunner(engine_config).run(
+        instrument=instrument, bar_type=bar_type, bars=bars, strategy=strategy
+    )
+
+
+def test_wider_spread_increases_total_commissions(instrument, bar_type, small_bars, engine_config):
+    tight = engine_config.model_copy(
+        update={"fees": engine_config.fees.model_copy(update={"spread_bps": Decimal("1")})}
+    )
+    wide = engine_config.model_copy(
+        update={"fees": engine_config.fees.model_copy(update={"spread_bps": Decimal("20")})}
+    )
+
+    tight_metrics = compute_metrics(_run(instrument, bar_type, small_bars, tight))
+    wide_metrics = compute_metrics(_run(instrument, bar_type, small_bars, wide))
+
+    assert wide_metrics.total_commissions > tight_metrics.total_commissions
+
+
+def test_zero_cost_config_has_zero_commissions(instrument, bar_type, small_bars):
+    zero_cost = EngineConfig(
+        fees=FeeConfig(
+            maker_fee_bps=Decimal("0"),
+            taker_fee_bps=Decimal("0"),
+            commission_mode=CommissionMode.VARIABLE,
+            variable_commission_bps=Decimal("0"),
+            spread_bps=Decimal("0"),
+        ),
+        slippage=SlippageConfig(prob_slippage=Decimal("0"), random_seed=1),
+        venue=VenueConfig(account_type="MARGIN", max_leverage=Decimal("3")),
+    )
+    metrics = compute_metrics(_run(instrument, bar_type, small_bars, zero_cost))
+    assert metrics.total_commissions == 0.0
+    assert metrics.gross_return_pct == metrics.net_return_pct
+
+
+def test_fixed_commission_mode_scales_with_trade_count_not_notional(
+    instrument, bar_type, small_bars, engine_config
+):
+    fixed_cfg = engine_config.model_copy(
+        update={
+            "fees": FeeConfig(
+                maker_fee_bps=Decimal("0"),
+                taker_fee_bps=Decimal("0"),
+                commission_mode=CommissionMode.FIXED,
+                fixed_commission_per_fill=Decimal("2.00"),
+                spread_bps=Decimal("0"),
+            )
+        }
+    )
+    result = _run(instrument, bar_type, small_bars, fixed_cfg)
+    metrics = compute_metrics(result)
+    num_fills = len(result.fills_report)
+
+    assert num_fills > 0
+    assert abs(metrics.total_commissions - 2.00 * num_fills) < 1e-6

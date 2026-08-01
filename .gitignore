@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+
+# Large/generated backtest artifacts (structured run metadata is tracked; raw
+# catalogs and heavy parquet output are not).
+runs/*/catalog/
+data/sample/*.parquet
+.DS_Store
