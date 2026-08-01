@@ -1,0 +1,52 @@
+{
+  "version_id": "v0003",
+  "created_at": "2026-08-01T19:57:03.502497+00:00",
+  "label": "Framework proof-out (equity_curve fix): buy-and-hold VTI, 10y real data",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 38246.780000000006,
+    "gross_return_pct": 282.4775000000001,
+    "net_return_pct": 282.46780000000007,
+    "cagr_pct": 14.351938356257254,
+    "sharpe_ratio": 0.6964326026236451,
+    "max_drawdown_pct": 34.320297668767566,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "avg_profit_per_trade": 0.0,
+    "turnover_rate": 0.9677879999999999,
+    "total_commissions": 0.97,
+    "total_fee_drag_pct": 0.0097,
+    "fee_drag_of_gross_pnl_pct": 0.0034339018151888193
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0003"
+  ]
+}
