@@ -48,6 +48,8 @@ def _fake_metrics(**overrides) -> BacktestMetrics:
         "total_commissions": 0.0,
         "total_fee_drag_pct": 0.0,
         "fee_drag_of_gross_pnl_pct": 0.0,
+        "tax_liability": 0.0,
+        "post_tax_return_pct": 0.0,
     }
     base.update(overrides)
     return BacktestMetrics(**base)

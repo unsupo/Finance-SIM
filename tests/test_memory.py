@@ -26,6 +26,8 @@ def _metrics(net_return_pct: float, **overrides) -> BacktestMetrics:
         "total_commissions": 0.0,
         "total_fee_drag_pct": 0.0,
         "fee_drag_of_gross_pnl_pct": 0.0,
+        "tax_liability": 0.0,
+        "post_tax_return_pct": net_return_pct,
     }
     base.update(overrides)
     return BacktestMetrics(**base)

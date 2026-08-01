@@ -12,7 +12,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from finance_rsi.engine.config import TaxConfig
 from finance_rsi.engine.runner import BacktestRunResult
+from finance_rsi.utils.taxes import calculate_tax_liability
 
 
 def _parse_money(value: str | float) -> float:
@@ -65,6 +67,12 @@ class BacktestMetrics:
     net loser -- the signal the Judge Agent uses to flag over-churning.
     """
 
+    tax_liability: float
+    """Total capital gains tax liability across all tax years."""
+
+    post_tax_return_pct: float
+    """Return after subtracting tax liability from net PnL."""
+
     def is_overchurning(self) -> bool:
         """True when gross PnL was positive but net PnL was not.
 
@@ -81,6 +89,7 @@ def compute_metrics(
     run: BacktestRunResult,
     *,
     periods_per_year: int = 365,
+    taxes: TaxConfig | None = None,
 ) -> BacktestMetrics:
     """Compute the full diagnostics suite for a single backtest run.
 
@@ -92,6 +101,8 @@ def compute_metrics(
         Trading periods per year used to annualize the Sharpe ratio, via a
         daily-resampled equity curve. Defaults to 365 (crypto trades
         continuously); use 252 for equities.
+    taxes : TaxConfig | None
+        Optional tax configuration for US capital gains tax calculation.
     """
     starting_balance = float(run.engine_config.venue.starting_balance)
 
@@ -136,6 +147,17 @@ def compute_metrics(
         100.0 * total_commissions / abs(gross_pnl) if gross_pnl != 0 else float("inf")
     )
 
+    if taxes is not None:
+        tax_liability = calculate_tax_liability(positions, taxes)
+        post_tax_return_pct = (
+            100.0 * (ending_balance - starting_balance - tax_liability) / starting_balance
+            if starting_balance
+            else 0.0
+        )
+    else:
+        tax_liability = 0.0
+        post_tax_return_pct = net_return_pct
+
     return BacktestMetrics(
         starting_balance=starting_balance,
         ending_balance=ending_balance,
@@ -151,6 +173,8 @@ def compute_metrics(
         total_commissions=total_commissions,
         total_fee_drag_pct=total_fee_drag_pct,
         fee_drag_of_gross_pnl_pct=fee_drag_of_gross_pnl_pct,
+        tax_liability=tax_liability,
+        post_tax_return_pct=post_tax_return_pct,
     )
 
 
