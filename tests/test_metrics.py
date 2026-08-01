@@ -11,8 +11,11 @@ from finance_rsi.utils.metrics import BacktestMetrics, compute_metrics
 def test_compute_metrics_on_real_run(instrument, bar_type, small_bars, engine_config):
     strategy = SmaCrossStrategy(
         config=SmaCrossConfig(
-            instrument_id=instrument.id, bar_type=bar_type, trade_size=Decimal("0.1"),
-            fast_period=5, slow_period=15,
+            instrument_id=instrument.id,
+            bar_type=bar_type,
+            trade_size=Decimal("0.1"),
+            fast_period=5,
+            slow_period=15,
         )
     )
     result = BacktestRunner(engine_config).run(
@@ -46,6 +49,8 @@ def _fake_metrics(**overrides) -> BacktestMetrics:
         total_commissions=0.0,
         total_fee_drag_pct=0.0,
         fee_drag_of_gross_pnl_pct=0.0,
+        tax_liability=0.0,
+        post_tax_return_pct=0.0,
     )
     base.update(overrides)
     return BacktestMetrics(**base)
@@ -53,21 +58,15 @@ def _fake_metrics(**overrides) -> BacktestMetrics:
 
 def test_is_overchurning_true_when_gross_positive_net_negative():
     # Gross PnL = net PnL + commissions = -500 + 1000 = 500 > 0, net <= 0.
-    metrics = _fake_metrics(
-        ending_balance=99_500.0, total_commissions=1_000.0, net_return_pct=-0.5
-    )
+    metrics = _fake_metrics(ending_balance=99_500.0, total_commissions=1_000.0, net_return_pct=-0.5)
     assert metrics.is_overchurning() is True
 
 
 def test_is_overchurning_false_when_gross_also_negative():
-    metrics = _fake_metrics(
-        ending_balance=98_000.0, total_commissions=100.0, net_return_pct=-2.0
-    )
+    metrics = _fake_metrics(ending_balance=98_000.0, total_commissions=100.0, net_return_pct=-2.0)
     assert metrics.is_overchurning() is False
 
 
 def test_is_overchurning_false_when_net_positive():
-    metrics = _fake_metrics(
-        ending_balance=101_000.0, total_commissions=100.0, net_return_pct=1.0
-    )
+    metrics = _fake_metrics(ending_balance=101_000.0, total_commissions=100.0, net_return_pct=1.0)
     assert metrics.is_overchurning() is False

@@ -97,3 +97,34 @@ class EngineConfig(BaseModel):
     slippage: SlippageConfig = Field(default_factory=SlippageConfig)
     venue: VenueConfig = Field(default_factory=VenueConfig)
     log_level: str = "ERROR"
+
+
+class TaxConfig(BaseModel):
+    """US-style federal capital gains tax assumptions.
+
+    Deliberately separate from :class:`EngineConfig` -- tax liability isn't
+    a per-fill execution cost, it's a portfolio-level, jurisdiction-specific
+    calculation applied after the fact (see ``utils/taxes.py``). Passed
+    explicitly to ``compute_metrics(..., taxes=...)`` rather than being a
+    field on every EngineConfig, so backtests that don't care about tax
+    treatment don't have to think about it.
+
+    Scope: federal short-term (ordinary-income-rate) vs. long-term
+    (preferential-rate) capital gains, wash-sale loss disallowance, and
+    Schedule-D-style loss netting/carryforward. Out of scope: state tax,
+    NIIT, AMT, qualified-dividend treatment, Section 1256 60/40 contracts.
+    """
+
+    short_term_rate: Decimal = Field(default=Decimal("0.37"), ge=0, le=1)
+    """Applied to gains on positions held <= 365 days (ordinary-income proxy)."""
+
+    long_term_rate: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+    """Applied to gains on positions held > 365 days."""
+
+    wash_sale_enabled: bool = True
+    wash_sale_window_days: int = Field(default=30, ge=0)
+    """Days before/after a loss sale in which a repurchase disallows the loss."""
+
+    annual_ordinary_income_offset_limit: Decimal = Field(default=Decimal("3000"), ge=0)
+    """Max net capital loss deductible against ordinary income per tax year;
+    the rest carries forward (IRC Section 1211/1212)."""
