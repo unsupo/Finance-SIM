@@ -24,8 +24,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from finance_rsi.engine.config import EngineConfig
 from finance_rsi.utils.metrics import BacktestMetrics
+from finance_rsi.utils.viz import plot_equity_comparison
 
 _VERSION_DIR_RE_PREFIX = "v"
 _INDEX_FILENAME = "index.json"
@@ -87,6 +90,7 @@ class VersionStore:
         strategy_source: str,
         engine_config: EngineConfig,
         metrics: BacktestMetrics,
+        equity_curve: pd.Series | None = None,
         judge_feedback: dict[str, Any] | None = None,
         label: str = "",
         parent_version: str | None = None,
@@ -94,8 +98,12 @@ class VersionStore:
         """Persist one RSI-loop iteration and return its record.
 
         Writes ``runs/vNNNN/{strategy.py, engine_config.json, metrics.json,
-        judge_feedback.json, manifest.json}``, updates the index, and (if
-        this is a git repo) commits and tags the result as ``vNNNN``.
+        judge_feedback.json, manifest.json, equity_curve.csv}``, updates the
+        index, and (if this is a git repo) commits and tags the result as
+        ``vNNNN``. Passing ``equity_curve`` (from
+        ``BacktestRunResult.equity_curve``) is what lets a later
+        :meth:`compare_versions` regenerate a chart for this version without
+        re-running the backtest.
         """
         version_id = self._next_version_id()
         version_dir = self.root / version_id
@@ -108,6 +116,8 @@ class VersionStore:
         (version_dir / "metrics.json").write_text(json.dumps(metrics_dict, indent=2))
         if judge_feedback is not None:
             (version_dir / "judge_feedback.json").write_text(json.dumps(judge_feedback, indent=2))
+        if equity_curve is not None:
+            equity_curve.rename("equity").to_csv(version_dir / "equity_curve.csv")
 
         record = VersionRecord(
             version_id=version_id,
@@ -168,6 +178,15 @@ class VersionStore:
     def load_strategy_source(self, version_id: str) -> str:
         return (self.root / version_id / "strategy.py").read_text()
 
+    def load_equity_curve(self, version_id: str) -> pd.Series:
+        path = self.root / version_id / "equity_curve.csv"
+        if not path.exists():
+            raise FileNotFoundError(
+                f"{version_id} has no equity_curve.csv (it wasn't passed to save_version)"
+            )
+        df = pd.read_csv(path, index_col=0, parse_dates=True)
+        return df["equity"]
+
     def list_versions(self) -> list[VersionRecord]:
         return [self.load_version(v) for v in self._read_index()]
 
@@ -209,3 +228,55 @@ class VersionStore:
         b = self.load_version(version_b).metrics
         keys = set(a) | set(b)
         return {k: (a.get(k), b.get(k)) for k in sorted(keys) if a.get(k) != b.get(k)}
+
+    def compare_versions(
+        self,
+        version_ids: list[str],
+        *,
+        labels: list[str] | None = None,
+        title: str | None = None,
+        output_path: str | Path | None = None,
+    ) -> Path:
+        """Render and save an equity-curve chart comparing two or more versions.
+
+        Every versioned comparison should go through this method rather
+        than a one-off plotting script, so comparisons are consistent and
+        reproducible from stored version data alone.
+        """
+        if len(version_ids) < 2:
+            raise ValueError("compare_versions needs at least two version_ids")
+        labels = labels or version_ids
+        if len(labels) != len(version_ids):
+            raise ValueError("labels must match version_ids in length")
+
+        curves = {
+            label: self.load_equity_curve(vid) for vid, label in zip(version_ids, labels)
+        }
+        records = {vid: self.load_version(vid) for vid in version_ids}
+        subtitle = " vs. ".join(
+            f"{label}: net {records[vid].metrics.get('net_return_pct', 0):+.1f}%"
+            for vid, label in zip(version_ids, labels)
+        )
+
+        output_path = output_path or (
+            self.root / "comparisons" / f"{'_vs_'.join(version_ids)}.png"
+        )
+        chart_path = plot_equity_comparison(
+            curves,
+            title=title or f"Version comparison: {' vs. '.join(labels)}",
+            subtitle=subtitle,
+            output_path=output_path,
+        )
+
+        if self.use_git:
+            git_cwd = self.root.resolve()
+            subprocess.run(
+                ["git", "add", str(chart_path.resolve())],
+                cwd=git_cwd, check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "commit", "-m", f"RSI loop: comparison chart {' vs '.join(version_ids)}"],
+                cwd=git_cwd, check=False, capture_output=True,
+            )
+
+        return chart_path

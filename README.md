@@ -86,6 +86,16 @@ back and forth between versions of simulators and results":
 - `store.rollback_to(version_id)` is **non-destructive**: it materializes a
   past version's files into `runs/current/` without touching git history or
   other versions.
+- `store.save_version(..., equity_curve=result.equity_curve)` optionally
+  persists the per-bar equity curve to `equity_curve.csv`, so a comparison
+  can be regenerated later from stored data alone, without re-running the
+  backtest.
+- **Every versioned comparison produces a chart.** `store.compare_versions([...])`
+  (`utils/viz.py`) overlays two or more versions' equity curves (indexed to
+  100 so different capital bases/instruments are visually comparable) and
+  saves a PNG to `runs/comparisons/`, committing it alongside the versions
+  it compares. This is a standing rule going forward, not a one-off --
+  don't hand-write a comparison summary without also calling this.
 
 ## Code sanitizer
 

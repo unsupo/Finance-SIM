@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 
+import pandas as pd
 import pytest
 
 from finance_rsi.controller.memory import VersionStore
@@ -96,3 +97,52 @@ def test_versions_are_git_tagged(git_repo):
         ["git", "tag"], cwd=git_repo, capture_output=True, text=True, check=True
     ).stdout.split()
     assert v0.version_id in tags
+
+
+def _curve(start=100.0, n=50, growth=1.001):
+    index = pd.date_range("2024-01-01", periods=n, freq="D", tz="UTC")
+    values = [start * (growth**i) for i in range(n)]
+    return pd.Series(values, index=index, name="equity")
+
+
+def test_equity_curve_round_trips_through_save_and_load(git_repo):
+    store = VersionStore(root=git_repo / "runs")
+    curve = _curve(start=10_000.0, growth=1.002)
+    v0 = store.save_version(
+        strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0), equity_curve=curve
+    )
+    loaded = store.load_equity_curve(v0.version_id)
+    assert len(loaded) == len(curve)
+    assert abs(loaded.iloc[-1] - curve.iloc[-1]) < 1e-6
+
+
+def test_load_equity_curve_raises_when_not_saved(git_repo):
+    store = VersionStore(root=git_repo / "runs")
+    v0 = store.save_version(strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0))
+    with pytest.raises(FileNotFoundError):
+        store.load_equity_curve(v0.version_id)
+
+
+def test_compare_versions_produces_a_chart_file(git_repo):
+    store = VersionStore(root=git_repo / "runs")
+    v0 = store.save_version(
+        strategy_source="# a", engine_config=EngineConfig(), metrics=_metrics(5.0),
+        equity_curve=_curve(growth=1.002), label="a",
+    )
+    v1 = store.save_version(
+        strategy_source="# b", engine_config=EngineConfig(), metrics=_metrics(-3.0),
+        equity_curve=_curve(growth=0.999), label="b",
+    )
+
+    chart_path = store.compare_versions([v0.version_id, v1.version_id], labels=["A", "B"])
+    assert chart_path.exists()
+    assert chart_path.stat().st_size > 0
+
+
+def test_compare_versions_requires_at_least_two(git_repo):
+    store = VersionStore(root=git_repo / "runs")
+    v0 = store.save_version(
+        strategy_source="# a", engine_config=EngineConfig(), metrics=_metrics(1.0), equity_curve=_curve()
+    )
+    with pytest.raises(ValueError):
+        store.compare_versions([v0.version_id])
