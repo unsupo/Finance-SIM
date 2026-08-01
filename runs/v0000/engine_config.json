@@ -1,0 +1,26 @@
+{
+  "fees": {
+    "maker_fee_bps": "2",
+    "taker_fee_bps": "5",
+    "commission_mode": "variable",
+    "fixed_commission_per_fill": "0.00",
+    "variable_commission_bps": "1",
+    "spread_bps": "3"
+  },
+  "slippage": {
+    "prob_slippage": "0.1",
+    "base_latency_ms": 50,
+    "insert_latency_ms": 10,
+    "update_latency_ms": 10,
+    "cancel_latency_ms": 5,
+    "random_seed": 7
+  },
+  "venue": {
+    "venue_name": "SIM",
+    "starting_balance": "100000",
+    "currency": "USDT",
+    "account_type": "MARGIN",
+    "max_leverage": "3"
+  },
+  "log_level": "ERROR"
+}

@@ -1,0 +1,52 @@
+{
+  "version_id": "v0000",
+  "created_at": "2026-08-01T19:38:14.481981+00:00",
+  "label": "Phase 1 baseline: SMA(8,21) cross, hand-written (not agent-generated)",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 100000.0,
+    "ending_balance": 96926.21632825,
+    "gross_return_pct": -0.18041700000000402,
+    "net_return_pct": -3.0737836717500033,
+    "cagr_pct": -96.32273799171134,
+    "sharpe_ratio": -178.9677569393292,
+    "max_drawdown_pct": 3.1849754158433026,
+    "win_rate_pct": 23.387096774193548,
+    "total_trades": 248,
+    "avg_profit_per_trade": -12.371153380040322,
+    "turnover_rate": 38.57822229,
+    "total_commissions": 2893.366671749999,
+    "total_fee_drag_pct": 2.893366671749999,
+    "fee_drag_of_gross_pnl_pct": 1603.7106657077406
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "2",
+      "taker_fee_bps": "5",
+      "commission_mode": "variable",
+      "fixed_commission_per_fill": "0.00",
+      "variable_commission_bps": "1",
+      "spread_bps": "3"
+    },
+    "slippage": {
+      "prob_slippage": "0.1",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "100000",
+      "currency": "USDT",
+      "account_type": "MARGIN",
+      "max_leverage": "3"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0000"
+  ]
+}
