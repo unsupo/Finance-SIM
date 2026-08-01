@@ -3,7 +3,13 @@ from __future__ import annotations
 from decimal import Decimal
 
 from finance_rsi.engine.buy_and_hold_strategy import BuyAndHoldConfig, BuyAndHoldStrategy
-from finance_rsi.engine.config import CommissionMode, EngineConfig, FeeConfig, SlippageConfig, VenueConfig
+from finance_rsi.engine.config import (
+    CommissionMode,
+    EngineConfig,
+    FeeConfig,
+    SlippageConfig,
+    VenueConfig,
+)
 from finance_rsi.engine.data import make_equity_instrument
 from finance_rsi.engine.example_strategy import SmaCrossConfig, SmaCrossStrategy
 from finance_rsi.engine.runner import BacktestRunner
@@ -63,17 +69,22 @@ def test_equity_curve_tracks_price_after_cash_account_buy_and_hold():
         n_bars=200, freq="1D", drift=0.003, volatility=0.01, start_price=100.0, seed=5
     )
     bars = ohlcv_to_bars(
-        df, bar_type, price_precision=instrument.price_precision, size_precision=instrument.size_precision
+        df,
+        bar_type,
+        price_precision=instrument.price_precision,
+        size_precision=instrument.size_precision,
     )
 
     cfg = EngineConfig(
         fees=FeeConfig(
-            maker_fee_bps=Decimal("0"), taker_fee_bps=Decimal("0"),
-            commission_mode=CommissionMode.FIXED, fixed_commission_per_fill=Decimal("0"),
-            spread_bps=Decimal("0"),
+            maker_fee_bps=Decimal(0),
+            taker_fee_bps=Decimal(0),
+            commission_mode=CommissionMode.FIXED,
+            fixed_commission_per_fill=Decimal(0),
+            spread_bps=Decimal(0),
         ),
-        slippage=SlippageConfig(prob_slippage=Decimal("0"), random_seed=1),
-        venue=VenueConfig(account_type="CASH", starting_balance=Decimal("10000"), currency="USD"),
+        slippage=SlippageConfig(prob_slippage=Decimal(0), random_seed=1),
+        venue=VenueConfig(account_type="CASH", starting_balance=Decimal(10000), currency="USD"),
     )
     strategy = BuyAndHoldStrategy(
         config=BuyAndHoldConfig(instrument_id=instrument.id, bar_type=bar_type)

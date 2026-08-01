@@ -51,7 +51,9 @@ def plot_equity_comparison(
 
     ax.set_title(title, fontsize=13, fontweight="bold", pad=(18 if subtitle else 10))
     if subtitle:
-        ax.text(0.5, 1.02, subtitle, transform=ax.transAxes, ha="center", fontsize=9, color="#555555")
+        ax.text(
+            0.5, 1.02, subtitle, transform=ax.transAxes, ha="center", fontsize=9, color="#555555"
+        )
     ax.set_ylabel("Equity (indexed to 100)" if normalize else "Equity")
     ax.set_xlabel("Date")
     ax.legend(loc="upper left", frameon=False)

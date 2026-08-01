@@ -74,6 +74,7 @@ FORBIDDEN_ATTRIBUTES = frozenset(
     }
 )
 
+
 def _is_allowed_import(module_name: str) -> bool:
     return any(
         module_name == prefix or module_name.startswith(prefix + ".")

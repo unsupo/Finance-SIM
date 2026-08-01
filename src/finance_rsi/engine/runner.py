@@ -9,7 +9,6 @@ consistent across the whole RSI loop.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 import pandas as pd
 from nautilus_trader.backtest.engine import BacktestEngine, BacktestEngineConfig
@@ -110,9 +109,7 @@ class BacktestRunner:
             account_report = engine.trader.generate_account_report(venue)
             equity_curve = pd.Series(
                 data=[value for _, value in recorder.records],
-                index=pd.to_datetime(
-                    [ts for ts, _ in recorder.records], unit="ns", utc=True
-                ),
+                index=pd.to_datetime([ts for ts, _ in recorder.records], unit="ns", utc=True),
                 name="equity",
             )
         finally:

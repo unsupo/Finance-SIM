@@ -79,7 +79,7 @@ class VenueConfig(BaseModel):
     """Account/venue setup for the simulated exchange."""
 
     venue_name: str = "SIM"
-    starting_balance: Decimal = Field(default=Decimal("100000"))
+    starting_balance: Decimal = Field(default=Decimal(100000))
     currency: str = "USDT"
 
     account_type: Literal["CASH", "MARGIN"] = "MARGIN"

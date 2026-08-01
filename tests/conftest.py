@@ -5,7 +5,12 @@ from decimal import Decimal
 import pytest
 
 from finance_rsi.engine.config import EngineConfig, FeeConfig, SlippageConfig, VenueConfig
-from finance_rsi.engine.data import bar_type_1min, generate_synthetic_ohlcv, make_instrument, ohlcv_to_bars
+from finance_rsi.engine.data import (
+    bar_type_1min,
+    generate_synthetic_ohlcv,
+    make_instrument,
+    ohlcv_to_bars,
+)
 
 
 @pytest.fixture
@@ -33,11 +38,11 @@ def small_bars(instrument, bar_type):
 def engine_config():
     return EngineConfig(
         fees=FeeConfig(
-            maker_fee_bps=Decimal("2"),
-            taker_fee_bps=Decimal("5"),
-            variable_commission_bps=Decimal("1"),
-            spread_bps=Decimal("3"),
+            maker_fee_bps=Decimal(2),
+            taker_fee_bps=Decimal(5),
+            variable_commission_bps=Decimal(1),
+            spread_bps=Decimal(3),
         ),
         slippage=SlippageConfig(prob_slippage=Decimal("0.1"), random_seed=7),
-        venue=VenueConfig(account_type="MARGIN", max_leverage=Decimal("3")),
+        venue=VenueConfig(account_type="MARGIN", max_leverage=Decimal(3)),
     )

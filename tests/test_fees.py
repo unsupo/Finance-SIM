@@ -9,7 +9,13 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from finance_rsi.engine.config import CommissionMode, EngineConfig, FeeConfig, SlippageConfig, VenueConfig
+from finance_rsi.engine.config import (
+    CommissionMode,
+    EngineConfig,
+    FeeConfig,
+    SlippageConfig,
+    VenueConfig,
+)
 from finance_rsi.engine.example_strategy import SmaCrossConfig, SmaCrossStrategy
 from finance_rsi.engine.runner import BacktestRunner
 from finance_rsi.utils.metrics import compute_metrics
@@ -18,8 +24,11 @@ from finance_rsi.utils.metrics import compute_metrics
 def _run(instrument, bar_type, bars, engine_config):
     strategy = SmaCrossStrategy(
         config=SmaCrossConfig(
-            instrument_id=instrument.id, bar_type=bar_type, trade_size=Decimal("0.1"),
-            fast_period=5, slow_period=15,
+            instrument_id=instrument.id,
+            bar_type=bar_type,
+            trade_size=Decimal("0.1"),
+            fast_period=5,
+            slow_period=15,
         )
     )
     return BacktestRunner(engine_config).run(
@@ -29,10 +38,10 @@ def _run(instrument, bar_type, bars, engine_config):
 
 def test_wider_spread_increases_total_commissions(instrument, bar_type, small_bars, engine_config):
     tight = engine_config.model_copy(
-        update={"fees": engine_config.fees.model_copy(update={"spread_bps": Decimal("1")})}
+        update={"fees": engine_config.fees.model_copy(update={"spread_bps": Decimal(1)})}
     )
     wide = engine_config.model_copy(
-        update={"fees": engine_config.fees.model_copy(update={"spread_bps": Decimal("20")})}
+        update={"fees": engine_config.fees.model_copy(update={"spread_bps": Decimal(20)})}
     )
 
     tight_metrics = compute_metrics(_run(instrument, bar_type, small_bars, tight))
@@ -44,14 +53,14 @@ def test_wider_spread_increases_total_commissions(instrument, bar_type, small_ba
 def test_zero_cost_config_has_zero_commissions(instrument, bar_type, small_bars):
     zero_cost = EngineConfig(
         fees=FeeConfig(
-            maker_fee_bps=Decimal("0"),
-            taker_fee_bps=Decimal("0"),
+            maker_fee_bps=Decimal(0),
+            taker_fee_bps=Decimal(0),
             commission_mode=CommissionMode.VARIABLE,
-            variable_commission_bps=Decimal("0"),
-            spread_bps=Decimal("0"),
+            variable_commission_bps=Decimal(0),
+            spread_bps=Decimal(0),
         ),
-        slippage=SlippageConfig(prob_slippage=Decimal("0"), random_seed=1),
-        venue=VenueConfig(account_type="MARGIN", max_leverage=Decimal("3")),
+        slippage=SlippageConfig(prob_slippage=Decimal(0), random_seed=1),
+        venue=VenueConfig(account_type="MARGIN", max_leverage=Decimal(3)),
     )
     metrics = compute_metrics(_run(instrument, bar_type, small_bars, zero_cost))
     assert metrics.total_commissions == 0.0
@@ -64,11 +73,11 @@ def test_fixed_commission_mode_scales_with_trade_count_not_notional(
     fixed_cfg = engine_config.model_copy(
         update={
             "fees": FeeConfig(
-                maker_fee_bps=Decimal("0"),
-                taker_fee_bps=Decimal("0"),
+                maker_fee_bps=Decimal(0),
+                taker_fee_bps=Decimal(0),
                 commission_mode=CommissionMode.FIXED,
                 fixed_commission_per_fill=Decimal("2.00"),
-                spread_bps=Decimal("0"),
+                spread_bps=Decimal(0),
             )
         }
     )
@@ -78,3 +87,36 @@ def test_fixed_commission_mode_scales_with_trade_count_not_notional(
 
     assert num_fills > 0
     assert abs(metrics.total_commissions - 2.00 * num_fills) < 1e-6
+
+
+def test_maker_vs_taker_spread_cost(instrument):
+    from unittest.mock import MagicMock
+
+    from nautilus_trader.model.enums import LiquiditySide
+    from nautilus_trader.model.objects import Price, Quantity
+
+    from finance_rsi.engine.fees import CompositeFeeModel
+
+    cfg = FeeConfig(
+        maker_fee_bps=Decimal(0),
+        taker_fee_bps=Decimal(0),
+        commission_mode=CommissionMode.VARIABLE,
+        variable_commission_bps=Decimal(0),
+        spread_bps=Decimal(10),
+    )
+    model = CompositeFeeModel(cfg)
+
+    maker_order = MagicMock()
+    maker_order.liquidity_side = LiquiditySide.MAKER
+
+    taker_order = MagicMock()
+    taker_order.liquidity_side = LiquiditySide.TAKER
+
+    fill_qty = Quantity.from_str("10")
+    fill_px = Price.from_str("100")
+
+    taker_fee = model.get_commission(taker_order, fill_qty, fill_px, instrument)
+    maker_fee = model.get_commission(maker_order, fill_qty, fill_px, instrument)
+
+    assert float(maker_fee.as_decimal()) == 0.0
+    assert float(taker_fee.as_decimal()) == 0.5

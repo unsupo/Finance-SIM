@@ -11,22 +11,22 @@ from finance_rsi.utils.metrics import BacktestMetrics
 
 
 def _metrics(net_return_pct: float, **overrides) -> BacktestMetrics:
-    base = dict(
-        starting_balance=100_000.0,
-        ending_balance=100_000.0 * (1 + net_return_pct / 100),
-        gross_return_pct=net_return_pct,
-        net_return_pct=net_return_pct,
-        cagr_pct=0.0,
-        sharpe_ratio=0.0,
-        max_drawdown_pct=0.0,
-        win_rate_pct=0.0,
-        total_trades=1,
-        avg_profit_per_trade=0.0,
-        turnover_rate=0.0,
-        total_commissions=0.0,
-        total_fee_drag_pct=0.0,
-        fee_drag_of_gross_pnl_pct=0.0,
-    )
+    base = {
+        "starting_balance": 100_000.0,
+        "ending_balance": 100_000.0 * (1 + net_return_pct / 100),
+        "gross_return_pct": net_return_pct,
+        "net_return_pct": net_return_pct,
+        "cagr_pct": 0.0,
+        "sharpe_ratio": 0.0,
+        "max_drawdown_pct": 0.0,
+        "win_rate_pct": 0.0,
+        "total_trades": 1,
+        "avg_profit_per_trade": 0.0,
+        "turnover_rate": 0.0,
+        "total_commissions": 0.0,
+        "total_fee_drag_pct": 0.0,
+        "fee_drag_of_gross_pnl_pct": 0.0,
+    }
     base.update(overrides)
     return BacktestMetrics(**base)
 
@@ -45,7 +45,10 @@ def git_repo(tmp_path):
 def test_save_and_list_versions(git_repo):
     store = VersionStore(root=git_repo / "runs")
     r1 = store.save_version(
-        strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0), label="baseline"
+        strategy_source="# v0",
+        engine_config=EngineConfig(),
+        metrics=_metrics(1.0),
+        label="baseline",
     )
     r2 = store.save_version(
         strategy_source="# v1",
@@ -61,17 +64,27 @@ def test_save_and_list_versions(git_repo):
 
 def test_best_version_selects_highest_net_return(git_repo):
     store = VersionStore(root=git_repo / "runs")
-    store.save_version(strategy_source="# a", engine_config=EngineConfig(), metrics=_metrics(-1.0), label="a")
-    good = store.save_version(strategy_source="# b", engine_config=EngineConfig(), metrics=_metrics(5.0), label="b")
-    store.save_version(strategy_source="# c", engine_config=EngineConfig(), metrics=_metrics(2.0), label="c")
+    store.save_version(
+        strategy_source="# a", engine_config=EngineConfig(), metrics=_metrics(-1.0), label="a"
+    )
+    good = store.save_version(
+        strategy_source="# b", engine_config=EngineConfig(), metrics=_metrics(5.0), label="b"
+    )
+    store.save_version(
+        strategy_source="# c", engine_config=EngineConfig(), metrics=_metrics(2.0), label="c"
+    )
 
     assert store.best_version("net_return_pct").version_id == good.version_id
 
 
 def test_rollback_is_nondestructive(git_repo):
     store = VersionStore(root=git_repo / "runs")
-    v0 = store.save_version(strategy_source="# v0 code", engine_config=EngineConfig(), metrics=_metrics(1.0))
-    store.save_version(strategy_source="# v1 code", engine_config=EngineConfig(), metrics=_metrics(2.0))
+    v0 = store.save_version(
+        strategy_source="# v0 code", engine_config=EngineConfig(), metrics=_metrics(1.0)
+    )
+    store.save_version(
+        strategy_source="# v1 code", engine_config=EngineConfig(), metrics=_metrics(2.0)
+    )
 
     current = store.rollback_to(v0.version_id)
     assert (current / "strategy.py").read_text() == "# v0 code"
@@ -82,8 +95,12 @@ def test_rollback_is_nondestructive(git_repo):
 
 def test_diff_versions_reports_only_changed_fields(git_repo):
     store = VersionStore(root=git_repo / "runs")
-    v0 = store.save_version(strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0))
-    v1 = store.save_version(strategy_source="# v1", engine_config=EngineConfig(), metrics=_metrics(1.0))
+    v0 = store.save_version(
+        strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0)
+    )
+    v1 = store.save_version(
+        strategy_source="# v1", engine_config=EngineConfig(), metrics=_metrics(1.0)
+    )
 
     diff = store.diff_versions(v0.version_id, v1.version_id)
     assert diff == {}
@@ -91,7 +108,9 @@ def test_diff_versions_reports_only_changed_fields(git_repo):
 
 def test_versions_are_git_tagged(git_repo):
     store = VersionStore(root=git_repo / "runs")
-    v0 = store.save_version(strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0))
+    v0 = store.save_version(
+        strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0)
+    )
 
     tags = subprocess.run(
         ["git", "tag"], cwd=git_repo, capture_output=True, text=True, check=True
@@ -109,7 +128,10 @@ def test_equity_curve_round_trips_through_save_and_load(git_repo):
     store = VersionStore(root=git_repo / "runs")
     curve = _curve(start=10_000.0, growth=1.002)
     v0 = store.save_version(
-        strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0), equity_curve=curve
+        strategy_source="# v0",
+        engine_config=EngineConfig(),
+        metrics=_metrics(1.0),
+        equity_curve=curve,
     )
     loaded = store.load_equity_curve(v0.version_id)
     assert len(loaded) == len(curve)
@@ -118,7 +140,9 @@ def test_equity_curve_round_trips_through_save_and_load(git_repo):
 
 def test_load_equity_curve_raises_when_not_saved(git_repo):
     store = VersionStore(root=git_repo / "runs")
-    v0 = store.save_version(strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0))
+    v0 = store.save_version(
+        strategy_source="# v0", engine_config=EngineConfig(), metrics=_metrics(1.0)
+    )
     with pytest.raises(FileNotFoundError):
         store.load_equity_curve(v0.version_id)
 
@@ -126,12 +150,18 @@ def test_load_equity_curve_raises_when_not_saved(git_repo):
 def test_compare_versions_produces_a_chart_file(git_repo):
     store = VersionStore(root=git_repo / "runs")
     v0 = store.save_version(
-        strategy_source="# a", engine_config=EngineConfig(), metrics=_metrics(5.0),
-        equity_curve=_curve(growth=1.002), label="a",
+        strategy_source="# a",
+        engine_config=EngineConfig(),
+        metrics=_metrics(5.0),
+        equity_curve=_curve(growth=1.002),
+        label="a",
     )
     v1 = store.save_version(
-        strategy_source="# b", engine_config=EngineConfig(), metrics=_metrics(-3.0),
-        equity_curve=_curve(growth=0.999), label="b",
+        strategy_source="# b",
+        engine_config=EngineConfig(),
+        metrics=_metrics(-3.0),
+        equity_curve=_curve(growth=0.999),
+        label="b",
     )
 
     chart_path = store.compare_versions([v0.version_id, v1.version_id], labels=["A", "B"])
@@ -142,7 +172,10 @@ def test_compare_versions_produces_a_chart_file(git_repo):
 def test_compare_versions_requires_at_least_two(git_repo):
     store = VersionStore(root=git_repo / "runs")
     v0 = store.save_version(
-        strategy_source="# a", engine_config=EngineConfig(), metrics=_metrics(1.0), equity_curve=_curve()
+        strategy_source="# a",
+        engine_config=EngineConfig(),
+        metrics=_metrics(1.0),
+        equity_curve=_curve(),
     )
     with pytest.raises(ValueError):
         store.compare_versions([v0.version_id])

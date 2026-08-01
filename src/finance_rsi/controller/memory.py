@@ -20,7 +20,7 @@ import json
 import shutil
 import subprocess
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +63,7 @@ class VersionStore:
                 cwd=self.root,
                 capture_output=True,
                 text=True,
+                check=False,
             ).returncode
             == 0
         )
@@ -121,7 +122,7 @@ class VersionStore:
 
         record = VersionRecord(
             version_id=version_id,
-            created_at=datetime.now(timezone.utc).isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
             label=label,
             parent_version=parent_version,
             metrics=metrics_dict,
@@ -129,9 +130,7 @@ class VersionStore:
             judge_feedback=judge_feedback,
             tags=[version_id],
         )
-        (version_dir / "manifest.json").write_text(
-            json.dumps(dataclasses.asdict(record), indent=2)
-        )
+        (version_dir / "manifest.json").write_text(json.dumps(dataclasses.asdict(record), indent=2))
 
         versions = self._read_index()
         versions.append(version_id)
@@ -201,8 +200,10 @@ class VersionStore:
         versions = self.list_versions()
         if not versions:
             return None
-        key = (lambda v: v.metrics.get(metric, float("-inf"))) if maximize else (
-            lambda v: -v.metrics.get(metric, float("inf"))
+        key = (
+            (lambda v: v.metrics.get(metric, float("-inf")))
+            if maximize
+            else (lambda v: -v.metrics.get(metric, float("inf")))
         )
         return max(versions, key=key)
 
@@ -249,18 +250,14 @@ class VersionStore:
         if len(labels) != len(version_ids):
             raise ValueError("labels must match version_ids in length")
 
-        curves = {
-            label: self.load_equity_curve(vid) for vid, label in zip(version_ids, labels)
-        }
+        curves = {label: self.load_equity_curve(vid) for vid, label in zip(version_ids, labels)}
         records = {vid: self.load_version(vid) for vid in version_ids}
         subtitle = " vs. ".join(
             f"{label}: net {records[vid].metrics.get('net_return_pct', 0):+.1f}%"
             for vid, label in zip(version_ids, labels)
         )
 
-        output_path = output_path or (
-            self.root / "comparisons" / f"{'_vs_'.join(version_ids)}.png"
-        )
+        output_path = output_path or (self.root / "comparisons" / f"{'_vs_'.join(version_ids)}.png")
         chart_path = plot_equity_comparison(
             curves,
             title=title or f"Version comparison: {' vs. '.join(labels)}",
@@ -272,11 +269,15 @@ class VersionStore:
             git_cwd = self.root.resolve()
             subprocess.run(
                 ["git", "add", str(chart_path.resolve())],
-                cwd=git_cwd, check=True, capture_output=True,
+                cwd=git_cwd,
+                check=True,
+                capture_output=True,
             )
             subprocess.run(
                 ["git", "commit", "-m", f"RSI loop: comparison chart {' vs '.join(version_ids)}"],
-                cwd=git_cwd, check=False, capture_output=True,
+                cwd=git_cwd,
+                check=False,
+                capture_output=True,
             )
 
         return chart_path

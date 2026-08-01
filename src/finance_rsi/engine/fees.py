@@ -27,7 +27,7 @@ from nautilus_trader.model.orders import Order
 
 from finance_rsi.engine.config import CommissionMode, FeeConfig, SlippageConfig
 
-_BPS = Decimal("10000")
+_BPS = Decimal(10000)
 
 
 class CompositeFeeModel(FeeModel):
@@ -59,7 +59,10 @@ class CompositeFeeModel(FeeModel):
         else:
             broker_commission = notional * self._cfg.variable_commission_bps / _BPS
 
-        half_spread_cost = notional * (self._cfg.spread_bps / 2) / _BPS
+        if order.liquidity_side == LiquiditySide.TAKER:
+            half_spread_cost = notional * (self._cfg.spread_bps / 2) / _BPS
+        else:
+            half_spread_cost = Decimal(0)
 
         total = exchange_fee + broker_commission + half_spread_cost
         return Money(total, currency)

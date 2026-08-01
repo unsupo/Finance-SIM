@@ -62,8 +62,8 @@ def make_instrument(
         size_increment=size_increment,
         ts_event=0,
         ts_init=0,
-        maker_fee=maker_fee_bps / Decimal("10000"),
-        taker_fee=taker_fee_bps / Decimal("10000"),
+        maker_fee=maker_fee_bps / Decimal(10000),
+        taker_fee=taker_fee_bps / Decimal(10000),
     )
 
 

@@ -15,7 +15,7 @@ import pandas as pd
 from finance_rsi.engine.runner import BacktestRunResult
 
 
-def _parse_money(value: str | float | int) -> float:
+def _parse_money(value: str | float) -> float:
     """Parse a NautilusTrader Money repr (e.g. ``"123.45 USDT"``) to float."""
     if isinstance(value, (int, float)):
         return float(value)
@@ -114,14 +114,18 @@ def compute_metrics(
     max_dd_pct = _max_drawdown_pct(equity)
 
     realized = (
-        closed_positions["realized_pnl"].map(_parse_money) if len(closed_positions) else pd.Series(dtype=float)
+        closed_positions["realized_pnl"].map(_parse_money)
+        if len(closed_positions)
+        else pd.Series(dtype=float)
     )
     total_trades = len(realized)
     win_rate_pct = 100.0 * float((realized > 0).mean()) if total_trades else 0.0
     avg_profit_per_trade = float(realized.mean()) if total_trades else 0.0
 
     total_notional_traded = (
-        (run.fills_report["filled_qty"].astype(float) * run.fills_report["avg_px"].astype(float)).sum()
+        (
+            run.fills_report["filled_qty"].astype(float) * run.fills_report["avg_px"].astype(float)
+        ).sum()
         if len(run.fills_report)
         else 0.0
     )
@@ -150,15 +154,18 @@ def compute_metrics(
     )
 
 
-def _daily_returns(equity: pd.Series) -> pd.Series:
+def _daily_returns(equity: pd.Series, periods_per_year: int = 365) -> pd.Series:
     if len(equity) < 2:
         return pd.Series(dtype=float)
-    daily = equity.resample("1D").last().ffill()
+    if periods_per_year == 252:
+        daily = equity.resample("B").last().ffill()
+    else:
+        daily = equity.resample("1D").last().ffill()
     return daily.pct_change().dropna()
 
 
 def _sharpe_ratio(equity: pd.Series, *, periods_per_year: int) -> float:
-    returns = _daily_returns(equity)
+    returns = _daily_returns(equity, periods_per_year=periods_per_year)
     if len(returns) < 2 or returns.std(ddof=1) == 0:
         return 0.0
     return float(np.sqrt(periods_per_year) * returns.mean() / returns.std(ddof=1))
