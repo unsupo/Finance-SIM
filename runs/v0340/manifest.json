@@ -1,0 +1,61 @@
+{
+  "version_id": "v0340",
+  "created_at": "2026-08-02T06:12:28.518243+00:00",
+  "label": "Diversified Sector Rotation [2016-2026 (10y)]",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 66127.52,
+    "gross_return_pct": 561.7748,
+    "net_return_pct": 561.2752,
+    "cagr_pct": 20.785764782334294,
+    "sharpe_ratio": 0.8419722832937303,
+    "max_drawdown_pct": 43.92427753725403,
+    "win_rate_pct": 72.72727272727273,
+    "total_trades": 44,
+    "avg_profit_per_trade": 834.8572727272727,
+    "turnover_rate": 49.91732799999999,
+    "total_commissions": 49.95999999999998,
+    "total_fee_drag_pct": 0.4995999999999998,
+    "fee_drag_of_gross_pnl_pct": 0.08893243342349991,
+    "tax_liability": 11343.6835,
+    "post_tax_return_pct": 447.838365,
+    "total_borrow_fees": 0.0,
+    "sortino_ratio": 1.0555669954648925,
+    "max_drawdown_duration_days": 987.0
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2",
+      "spread_volatility_multiplier": "0.0",
+      "market_impact_coef": "0.0"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0",
+      "daily_borrow_rate_bps": "0.0",
+      "risk_free_rate": "0.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0340"
+  ]
+}
