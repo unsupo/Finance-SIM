@@ -1,0 +1,1 @@
+testbed adapter: Diversified Sector Rotation
