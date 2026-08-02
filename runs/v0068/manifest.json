@@ -1,0 +1,59 @@
+{
+  "version_id": "v0068",
+  "created_at": "2026-08-02T04:35:58.206451+00:00",
+  "label": "Diversified Sector Rotation [2018-2019 (1y)]",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 11368.53,
+    "gross_return_pct": 13.694500000000005,
+    "net_return_pct": 13.685300000000005,
+    "cagr_pct": 13.685300000000012,
+    "sharpe_ratio": 1.034138327708871,
+    "max_drawdown_pct": 16.888623171201765,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "avg_profit_per_trade": 0.0,
+    "turnover_rate": 0.934417,
+    "total_commissions": 0.9199999999999999,
+    "total_fee_drag_pct": 0.0092,
+    "fee_drag_of_gross_pnl_pct": 0.06718025484683629,
+    "tax_liability": 0.0,
+    "post_tax_return_pct": 13.685300000000005,
+    "total_borrow_fees": 0.0
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2",
+      "spread_volatility_multiplier": "0.0",
+      "market_impact_coef": "0.0"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0",
+      "daily_borrow_rate_bps": "0.0",
+      "risk_free_rate": "0.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0068"
+  ]
+}
