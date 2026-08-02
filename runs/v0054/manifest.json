@@ -1,0 +1,59 @@
+{
+  "version_id": "v0054",
+  "created_at": "2026-08-02T03:09:39.477285+00:00",
+  "label": "Value+Quality rotation test (chart-bug fixed): BuyHold VTI",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 37424.060000000005,
+    "gross_return_pct": 274.25000000000006,
+    "net_return_pct": 274.24060000000003,
+    "cagr_pct": 14.103611787885706,
+    "sharpe_ratio": 0.8236006090297707,
+    "max_drawdown_pct": 33.70601472617935,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "avg_profit_per_trade": 0.0,
+    "turnover_rate": 0.9396,
+    "total_commissions": 0.94,
+    "total_fee_drag_pct": 0.0094,
+    "fee_drag_of_gross_pnl_pct": 0.003427529626253418,
+    "tax_liability": 0.0,
+    "post_tax_return_pct": 274.24060000000003,
+    "total_borrow_fees": 0.0
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2",
+      "spread_volatility_multiplier": "0.0",
+      "market_impact_coef": "0.0"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0",
+      "daily_borrow_rate_bps": "0.0",
+      "risk_free_rate": "0.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0054"
+  ]
+}
