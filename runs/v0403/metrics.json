@@ -1,0 +1,21 @@
+{
+  "starting_balance": 10000.0,
+  "ending_balance": 15923.34,
+  "gross_return_pct": 59.3011,
+  "net_return_pct": 59.2334,
+  "cagr_pct": 9.739404884131808,
+  "sharpe_ratio": 0.9139162478012419,
+  "max_drawdown_pct": 13.875298839173892,
+  "win_rate_pct": 50.0,
+  "total_trades": 2,
+  "avg_profit_per_trade": 2509.225,
+  "turnover_rate": 6.778753,
+  "total_commissions": 6.7700000000000005,
+  "total_fee_drag_pct": 0.0677,
+  "fee_drag_of_gross_pnl_pct": 0.11416314368536164,
+  "tax_liability": 848.8979999999999,
+  "post_tax_return_pct": 50.74442,
+  "total_borrow_fees": 0.0,
+  "sortino_ratio": 1.056014823282536,
+  "max_drawdown_duration_days": 404.0
+}
