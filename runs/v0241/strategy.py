@@ -1,0 +1,1 @@
+testbed adapter: Buy&Hold Index Fund (VTI)
