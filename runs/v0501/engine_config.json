@@ -1,0 +1,30 @@
+{
+  "fees": {
+    "maker_fee_bps": "0",
+    "taker_fee_bps": "0",
+    "commission_mode": "fixed",
+    "fixed_commission_per_fill": "0",
+    "variable_commission_bps": "0.0",
+    "spread_bps": "2",
+    "spread_volatility_multiplier": "0.0",
+    "market_impact_coef": "0.0"
+  },
+  "slippage": {
+    "prob_slippage": "0.05",
+    "base_latency_ms": 50,
+    "insert_latency_ms": 10,
+    "update_latency_ms": 10,
+    "cancel_latency_ms": 5,
+    "random_seed": 7
+  },
+  "venue": {
+    "venue_name": "SIM",
+    "starting_balance": "10000",
+    "currency": "USD",
+    "account_type": "CASH",
+    "max_leverage": "2.0",
+    "daily_borrow_rate_bps": "0.0",
+    "risk_free_rate": "0.0"
+  },
+  "log_level": "ERROR"
+}
