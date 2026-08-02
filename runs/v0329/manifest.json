@@ -1,0 +1,61 @@
+{
+  "version_id": "v0329",
+  "created_at": "2026-08-02T06:12:26.842702+00:00",
+  "label": "Buy&Hold Index Fund (VTI) [2021-2026 (5y)]",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 17003.74,
+    "gross_return_pct": 70.04700000000001,
+    "net_return_pct": 70.0374,
+    "cagr_pct": 11.20752366700355,
+    "sharpe_ratio": 0.7053695447705637,
+    "max_drawdown_pct": 24.33310210591463,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "avg_profit_per_trade": 0.0,
+    "turnover_rate": 0.956475,
+    "total_commissions": 0.96,
+    "total_fee_drag_pct": 0.0096,
+    "fee_drag_of_gross_pnl_pct": 0.013705083729495906,
+    "tax_liability": 0.0,
+    "post_tax_return_pct": 70.0374,
+    "total_borrow_fees": 0.0,
+    "sortino_ratio": 0.9613395127505651,
+    "max_drawdown_duration_days": 714.0
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2",
+      "spread_volatility_multiplier": "0.0",
+      "market_impact_coef": "0.0"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0",
+      "daily_borrow_rate_bps": "0.0",
+      "risk_free_rate": "0.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0329"
+  ]
+}
