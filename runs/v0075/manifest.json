@@ -1,0 +1,59 @@
+{
+  "version_id": "v0075",
+  "created_at": "2026-08-02T04:36:22.957149+00:00",
+  "label": "Momentum (10mo SMA) VTI [2018-2020 (2y)]",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 9039.26,
+    "gross_return_pct": -9.581999999999999,
+    "net_return_pct": -9.607399999999997,
+    "cagr_pct": -4.924976991851326,
+    "sharpe_ratio": -0.13877362183251013,
+    "max_drawdown_pct": 33.22351441603725,
+    "win_rate_pct": 0.0,
+    "total_trades": 1,
+    "avg_profit_per_trade": -1499.72,
+    "turnover_rate": 2.547111,
+    "total_commissions": 2.54,
+    "total_fee_drag_pct": 0.0254,
+    "fee_drag_of_gross_pnl_pct": 0.26508035900647053,
+    "tax_liability": 0.0,
+    "post_tax_return_pct": -9.607399999999997,
+    "total_borrow_fees": 0.0
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2",
+      "spread_volatility_multiplier": "0.0",
+      "market_impact_coef": "0.0"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0",
+      "daily_borrow_rate_bps": "0.0",
+      "risk_free_rate": "0.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0075"
+  ]
+}
