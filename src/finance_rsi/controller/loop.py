@@ -61,11 +61,7 @@ same retry loop (see the `last_failed_source` handling in step()). Few-shot
 research consistently favors a handful of concrete corrected examples over
 natural-language rules for code correctness."""
 
-_COMPILE_SAMPLES_PER_ATTEMPT = 3
-"""Best-of-N candidates sampled concurrently per outer compile-retry
-attempt (see step()'s comment at the call site for why)."""
-
-_GUIDE_MAX_ENTRIES = 40
+_GUIDE_MAX_ENTRIES = 20
 _LESSONS_MAX_ENTRIES = 25
 _EXAMPLES_MAX_ENTRIES = 4
 """Caps on how many entries each self-correction file keeps, applied after
@@ -76,7 +72,16 @@ LLM recall of content buried in the middle of a long context drops sharply
 compared to the start/end -- an unbounded, ever-appended file is exactly
 that failure shape, and it gets worse every iteration for a loop meant to
 run indefinitely. Examples get a much smaller cap than one-line rules
-since each entry is a full BAD+GOOD source pair, not a single bullet."""
+since each entry is a full BAD+GOOD source pair, not a single bullet.
+
+_GUIDE_MAX_ENTRIES was 40, dropped to 20 after a live timeout:
+_update_guide_with_failure's dedup check sends the *entire* guide plus the
+full failed strategy source plus the error into one LLM call, on every
+failed compile attempt -- at 40 entries (each 1-3 sentences) that prompt
+alone got large enough to push a local model past ClaudeCLILLMClient's
+600s timeout, with zero concurrency involved. Raising max_compile_retries
+to 8 made this worse simply by giving this expensive call more chances to
+fire per round (up to 8x vs the original 3x)."""
 
 
 @dataclass
@@ -115,6 +120,7 @@ class RsiLoopController:
         tax_config: TaxConfig | None = None,
         benchmark_name: str | None = None,
         hill_climb_metric: str = "net_return_pct",
+        compile_samples_per_attempt: int = 1,
     ) -> None:
         self.version_store = version_store
         self.llm_client = llm_client
@@ -146,6 +152,19 @@ class RsiLoopController:
         BacktestMetrics field, not just the most recently run one. Defaults
         to net_return_pct, matching VersionStore.best_version()'s own
         default and this project's net-of-fee-first selection philosophy."""
+        self.compile_samples_per_attempt = compile_samples_per_attempt
+        """How many compiler candidates step() samples per compile-retry
+        attempt (see the ThreadPoolExecutor usage there). 1 (default) is
+        genuinely sequential -- one call, no thread pool contention.
+        Anything >1 only actually parallelizes generation on an Ollama/LLM
+        backend that itself serves concurrent requests in parallel (e.g.
+        multiple GPUs or OLLAMA_NUM_PARALLEL>1); on a single-GPU backend
+        that just queues requests, concurrent candidates were observed live
+        to queue long enough to blow past ClaudeCLILLMClient's 600s
+        subprocess timeout -- net slower, not faster. Exposed via
+        RSI_COMPILE_SAMPLES_PER_ATTEMPT in run_rounds.py rather than
+        hardcoded either way, since the right value depends on the actual
+        LLM backend's concurrency, not something this code can know."""
 
         # Instantiate agents
         self.analyst_agent = TechnicalAnalystAgent(llm_client)
@@ -252,18 +271,16 @@ class RsiLoopController:
         config_cls, strategy_cls = None, None
 
         for attempt in range(max_compile_retries):
-            # Best-of-N per attempt: sample _COMPILE_SAMPLES_PER_ATTEMPT
-            # independent candidates concurrently instead of committing to
-            # one, and take the first that actually compiles and passes the
-            # smoke test. Real, well-evidenced effect (e.g. Codex pass@1
-            # 28.8% vs pass@100 70.2% -- more independent samples raise the
-            # odds any one is correct). As with the lens-proposal
-            # ThreadPoolExecutor above, Ollama-backed generation still
-            # queues on the single loaded model/GPU, so this buys higher
-            # pass odds per attempt, not a wall-clock speedup on the LLM
-            # calls -- only the compile+smoke-test step (local, CPU-only)
-            # genuinely parallelizes here.
-            with ThreadPoolExecutor(max_workers=_COMPILE_SAMPLES_PER_ATTEMPT) as executor:
+            # compile_samples_per_attempt candidates, sampled concurrently
+            # when >1 (see the attribute's docstring in __init__ for why
+            # this is a per-deployment setting, not a hardcoded choice --
+            # it only helps on a backend that actually serves concurrent
+            # requests in parallel; on this pipeline's default single-GPU
+            # Ollama setup, 1 is correct and >1 was observed live to be net
+            # slower). max_workers=1 degrades to plain sequential execution,
+            # not simulated concurrency -- one thread, one call, no queuing
+            # against itself.
+            with ThreadPoolExecutor(max_workers=self.compile_samples_per_attempt) as executor:
                 futures = [
                     executor.submit(
                         self.compiler_agent.run,
@@ -271,7 +288,7 @@ class RsiLoopController:
                         risk_rules=risk_rules,
                         compiler_feedback=compiler_feedback,
                     )
-                    for _ in range(_COMPILE_SAMPLES_PER_ATTEMPT)
+                    for _ in range(self.compile_samples_per_attempt)
                 ]
                 candidates = [self._evaluate_compiled_candidate(f.result()) for f in futures]
 
@@ -292,18 +309,15 @@ class RsiLoopController:
                     self._record_before_after_example(last_failed_source, last_error, strategy_source)
                 break  # Compiled AND ran cleanly on synthetic data!
             else:
-                # None of the N candidates passed -- use the first failure
-                # to drive the existing self-correction/feedback machinery.
-                # Synthesizing combined feedback across N different failures
-                # would add complexity for unclear benefit; one representative
-                # failure is what the guide/compiler-feedback prompts already
-                # expect.
+                # None of the candidates passed -- use the first failure to
+                # drive the existing self-correction/feedback machinery.
+                # Synthesizing combined feedback across multiple different
+                # failures would add complexity for unclear benefit; one
+                # representative failure is what the guide/compiler-feedback
+                # prompts already expect.
                 failed = candidates[0]
                 strategy_source, e = failed.source, failed.error
-                print(
-                    f"--- COMPILATION/SMOKE-TEST ATTEMPT {attempt + 1}/{max_compile_retries} FAILED "
-                    f"(best of {_COMPILE_SAMPLES_PER_ATTEMPT} candidates) ---"
-                )
+                print(f"--- COMPILATION/SMOKE-TEST ATTEMPT {attempt + 1}/{max_compile_retries} FAILED ---")
                 print(f"Error: {e}")
                 self._update_guide_with_failure(strategy_source, e)
                 last_failed_source = strategy_source
@@ -552,7 +566,9 @@ class RsiLoopController:
             elif rule.startswith("-"):
                 with open(guide_path, "a") as f:
                     f.write(f"\n{rule}\n")
-                self._cap_paragraph_entries(guide_path, _GUIDE_MAX_ENTRIES)
+                self._consolidate_paragraph_entries(
+                    guide_path, _GUIDE_MAX_ENTRIES, "NautilusTrader Development Guide (compiler API/syntax rules)"
+                )
                 print(f"--- AUTO-UPDATED GUIDE WITH RULE: ---\n{rule}\n--------------------------------------")
         except Exception as llm_err:
             print(f"Failed to auto-update guide: {llm_err}")
@@ -575,6 +591,71 @@ class RsiLoopController:
             f.write(f"\n{entry}\n\n---\n")
         self._cap_delimited_entries(_EXAMPLES_PATH, "\n---\n", _EXAMPLES_MAX_ENTRIES)
         print("--- RECORDED VERIFIED BAD->GOOD EXAMPLE ---")
+
+    def _consolidate_paragraph_entries(self, path_str: str, max_entries: int, kind_description: str) -> None:
+        """When a bullet-per-entry file exceeds max_entries, asks the LLM to
+        merge overlapping/near-duplicate entries into fewer, more general,
+        stronger ones -- instead of _cap_paragraph_entries's plain
+        recency-based drop-the-oldest, which can't fix near-duplicates that
+        already slipped past the append-time DUPLICATE check.
+
+        Observed live and what motivated this: the model's habit of using
+        the walrus operator (`:=`) in invalid syntax positions produced
+        FOUR separate guide entries -- one each for arithmetic expressions,
+        function-call arguments, type annotations, and comparisons -- none
+        recognized as a duplicate of the others by the per-append dedup
+        check, because each is phrased around a different specific context.
+        A consolidation pass sees the whole file at once and can recognize
+        "these four are all the same underlying mistake" even when a
+        one-new-entry-at-a-time check couldn't.
+
+        Falls back to plain recency-based capping if the LLM call fails or
+        returns something unusable, so a bad consolidation response can't
+        corrupt the file.
+        """
+        path = Path(path_str)
+        if not path.exists():
+            return
+        entries = [p.strip() for p in path.read_text().split("\n\n") if p.strip()]
+        if len(entries) <= max_entries:
+            return
+        numbered = "\n\n".join(f"{i + 1}. {e}" for i, e in enumerate(entries))
+        prompt = (
+            f"You are curating a {kind_description} for an automated strategy-compiler LLM. "
+            f"It currently has {len(entries)} entries, over its {max_entries}-entry budget:\n\n"
+            f"{numbered}\n\n"
+            "Merge overlapping or near-duplicate entries -- the same underlying mistake or tendency "
+            "described under different specific contexts or wording (e.g. several entries that each say "
+            "'don't use the walrus operator := ' for a different syntax position should become ONE general "
+            "rule covering all of them) -- into fewer, more general, stronger entries. Keep genuinely "
+            "distinct guidance separate. Do not lose real information: a merged entry must still cover "
+            "everything its source entries covered, not just restate one of them.\n"
+            f"Return at most {max_entries} Markdown bullet points, one per entry, each starting with '-'. "
+            "Only return the bullet points -- no numbering, headers, or other text."
+        )
+        try:
+            consolidated = self.llm_client.complete(prompt).strip()
+            new_entries: list[str] = []
+            for line in consolidated.split("\n"):
+                line = line.strip()
+                if not line:
+                    continue
+                if line.startswith("-"):
+                    new_entries.append(line)
+                elif new_entries:
+                    # Wrapped continuation of the previous bullet rather than
+                    # a new one -- the model doesn't always keep the whole
+                    # entry on a single line despite the prompt asking for it.
+                    new_entries[-1] += " " + line
+            if not new_entries or len(new_entries) > max_entries * 2:
+                # Empty, or the model ignored the format entirely -- don't
+                # risk writing something unusable over the real file.
+                raise ValueError(f"unusable consolidation result ({len(new_entries)} entries)")
+            path.write_text("\n\n".join(new_entries) + "\n")
+            print(f"--- CONSOLIDATED {path.name}: {len(entries)} -> {len(new_entries)} entries ---")
+        except Exception as e:
+            print(f"Consolidation of {path.name} failed, falling back to recency-based capping: {e}")
+            self._cap_paragraph_entries(path_str, max_entries)
 
     def _cap_paragraph_entries(self, path_str: str, max_entries: int) -> None:
         """Keeps only the most recent max_entries blank-line-separated
@@ -675,7 +756,9 @@ class RsiLoopController:
             if lesson.startswith("-"):
                 with open(_STRATEGY_LESSONS_PATH, "a") as f:
                     f.write(f"\n{lesson}\n")
-                self._cap_paragraph_entries(_STRATEGY_LESSONS_PATH, _LESSONS_MAX_ENTRIES)
+                self._consolidate_paragraph_entries(
+                    _STRATEGY_LESSONS_PATH, _LESSONS_MAX_ENTRIES, "strategy-design lessons list"
+                )
                 print(f"--- STRATEGY LESSON RECORDED: ---\n{lesson}\n----------------------------------")
         except Exception as llm_err:
             print(f"Failed to extract strategy lesson: {llm_err}")

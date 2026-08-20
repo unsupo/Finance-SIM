@@ -2,6 +2,55 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-08-20] - Observed: `gemma-abliterated:32k` stalls the loop for hours; stopped pending a model change
+
+### Known issue (unresolved -- container manually stopped, not a code fix)
+After the previous day's fixes shipped and the loop ran genuinely unattended
+overnight on the `finance-rsi` LXC, it produced **zero** new versions across
+**~10 hours** and **3+ full 5-round batches** (15+ consecutive round
+failures) -- `v0879` remained the latest commit the entire time. Every
+safety mechanism from the prior entry worked exactly as designed throughout
+(no crashes, 0 unexpected container restarts, every failed round cleanly
+skipped, `restart: unless-stopped` correctly cycling into fresh batches) --
+this is a **model-capability/latency problem**, not an infrastructure bug:
+
+- **`gemma-abliterated:32k` is actually a 25.8B parameter model** (`ollama
+  ps` / `/api/ps` reports `parameter_size: "25.8B"`, `context_length: 65536`),
+  much larger than its `:32k` tag suggests, fully loaded in VRAM (17.5GB) on
+  a single-GPU Ollama host. Some generations legitimately took 15+ minutes;
+  several hit `ClaudeCLILLMClient`'s 900s timeout outright (both as isolated
+  compile-attempt failures and, at least once, exhausting
+  `RetryingLLMClient`'s own 3-attempt budget, propagating up as `Round N
+  failed and was skipped: LLM call failed after 3 attempts` -- confirming
+  the round-skip safety net generalizes beyond just compiler errors).
+- **The failure pattern was deterministic, not random bad luck**: with
+  `run_rounds.py`'s hardcoded `last_version = "v0812"` starting parent and a
+  guide file that had already stabilized, three consecutive 5-round batches
+  reproduced the *exact same sequence* of errors and guide-duplicate hits
+  each time. This is why the loop was manually stopped rather than left
+  running -- more batches on their own were not going to break the cycle.
+- Ollama itself was confirmed healthy throughout (sub-100ms API pings), and
+  the LXC had ample headroom (826MB/8GB RAM used, load average ~0.37) --
+  ruled out as the bottleneck early.
+
+**Recommended next step, not yet tried**: switch `CLAUDE_RSI_CLI_ALIAS` from
+`claude-abliterated` to `claude-coder` (`qwen-coder:32k` -- coder-tuned,
+likely smaller and more syntax-reliable than a general-purpose 25.8B model)
+via `docker-compose.yml`/`RSI_COMPILE_SAMPLES_PER_ATTEMPT`'s sibling env var,
+and see whether both speed and compile success rate improve. Deliberately
+not made unilaterally: `claude-abliterated` (decensored) was this session's
+explicit, repeated choice from the start, not an incidental default --
+swapping it is a call for whoever resumes this, not something to change
+silently.
+
+**Current state**: `rsi-loop` stopped via `docker compose stop` (not
+`down`, not deleted) -- the LXC, its git repo, and everything already
+pushed to `github.com/unsupo/Finance-RSI` are untouched and idle. Resume
+with `ssh root@192.168.1.140 "cd /opt/finance-rsi && docker compose up -d
+rsi-loop"`, or via `ansible-playbook -i inventory.ini
+deploy_finance_rsi.yml` from `~/dev/homelab/infra/ansible` if resuming with
+a code/config change (e.g. the model swap above) rather than as-is.
+
 ## [2026-08-19] - Compiler Self-Correction Overhaul, Durable Run History on GitHub
 
 ### Changed (raising the LLM strategy-compiler's actual compile success rate)
@@ -15,16 +64,40 @@ retry loop (`src/finance_rsi/controller/loop.py`):
   70B+ models hit in 3-5, with gains dropping off past ~8. This pipeline
   runs local Ollama-hosted models well below that tier -- 3 was never tuned
   for the model class actually in use.
-- **Best-of-N sampling per attempt.** Each retry attempt now fires
-  `_COMPILE_SAMPLES_PER_ATTEMPT` (3) independent compiler candidates
-  concurrently (`_evaluate_compiled_candidate`, `ThreadPoolExecutor`) and
-  takes the first that compiles and passes the smoke test, instead of
-  committing to one candidate per attempt. Real, well-evidenced effect
-  (Codex pass@1 28.8% vs pass@100 70.2%). Note: Ollama-backed generation
-  still queues on the single loaded model/GPU here, same caveat as the
-  existing lens-proposal `ThreadPoolExecutor` -- this buys higher pass odds
-  per attempt, not a wall-clock speedup on the LLM calls themselves; only
-  the compile+smoke-test step (local, CPU-only) genuinely parallelizes.
+- **Best-of-N sampling per attempt, now configurable (`RSI_COMPILE_SAMPLES_PER_ATTEMPT`,
+  default 1).** Each retry attempt can fire N independent compiler
+  candidates concurrently (`_evaluate_compiled_candidate`,
+  `ThreadPoolExecutor`) and take the first that compiles and passes the
+  smoke test, instead of committing to one candidate per attempt -- real,
+  well-evidenced effect in general (Codex pass@1 28.8% vs pass@100 70.2%).
+  Shipped defaulting to N=3, then reverted to N=1 (sequential) after live
+  observation on the actual production deployment: this pipeline's Ollama
+  backend is single-GPU and serializes model calls regardless of how many
+  are fired concurrently, so N>1 candidates don't parallelize generation,
+  they queue behind each other -- and that queuing was observed pushing a
+  candidate's wait past `ClaudeCLILLMClient`'s 600s subprocess timeout,
+  causing an outright failure/retry a sequential call wouldn't have hit.
+  Net slower on this hardware, not faster. Exposed as an env var
+  (`RsiLoopController.compile_samples_per_attempt`, threaded through
+  `run_rounds.py` and `docker-compose.yml`) rather than hardcoded either
+  way, since the right value depends on whether the LLM backend actually
+  serves concurrent requests in parallel (multiple GPUs, `OLLAMA_NUM_PARALLEL>1`),
+  which this code has no way to know.
+- **Correction: switching to N=1 didn't fully fix the timeouts -- the real
+  cause was prompt size, not concurrency.** A 600s timeout still hit with
+  sequential (N=1) execution. Pulled the actual in-flight prompt off the
+  LXC and found `_update_guide_with_failure`'s duplicate-check call (added
+  earlier the same day, see the dedup entry below) sends the *entire*
+  current guide file plus the full failed strategy source plus the error
+  into one LLM call, on every failed attempt -- at the (then) 40-entry cap,
+  large enough on its own to approach a local model's practical ceiling,
+  independent of any concurrency. Raising `max_compile_retries` to 8 made
+  this worse simply by giving that expensive call up to 8 chances to fire
+  per round instead of 3. Fixed at the actual source: `_GUIDE_MAX_ENTRIES`
+  40 -> 20 (directly shrinks the recurring prompt, and helps "Lost in the
+  Middle" recall too), and `ClaudeCLILLMClient`'s default timeout 600 -> 900
+  (genuinely slow, large-prompt generation on a local model shouldn't be
+  killed as if it were hung).
 - **Verified BAD->GOOD examples, not just prose rules.** When a retry
   succeeds after a prior failure in the same round, the exact failed source
   and the exact fix that then compiled and passed are recorded to a new

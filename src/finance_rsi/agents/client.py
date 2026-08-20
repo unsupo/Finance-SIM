@@ -271,7 +271,13 @@ class ClaudeCLILLMClient:
     }
     """Mirrors the model mapping in ~/.zshrc's claude-* aliases."""
 
-    def __init__(self, alias: str = "claude-gemma", timeout: int = 600) -> None:
+    def __init__(self, alias: str = "claude-gemma", timeout: int = 900) -> None:
+        # 900, not 600: observed live on the finance-rsi LXC -- a single,
+        # non-concurrent call with a large prompt (e.g. loop.py's guide-dedup
+        # check, which sends the whole guide file plus a full failed
+        # strategy source) can legitimately take close to 10 minutes on a
+        # local model. This isn't a hang, just slow; the timeout should give
+        # genuinely-in-progress generation room rather than kill it.
         if alias not in self.ALIAS_MODELS:
             raise ValueError(
                 f"Unknown alias {alias!r}; expected one of {sorted(self.ALIAS_MODELS)}"

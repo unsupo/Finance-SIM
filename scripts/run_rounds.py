@@ -199,6 +199,11 @@ def main():
         price_repo=price_repo,
         ticker="VTI",
         benchmark_name=benchmark_name,
+        # 1 (sequential) unless the LLM backend actually serves concurrent
+        # requests in parallel -- see RsiLoopController.compile_samples_per_attempt's
+        # docstring; a single-GPU Ollama backend was observed queuing
+        # concurrent candidates past ClaudeCLILLMClient's 600s timeout.
+        compile_samples_per_attempt=int(os.environ.get("RSI_COMPILE_SAMPLES_PER_ATTEMPT", "1")),
     )
 
     # Run 5 iterations of the improvement loop -- each one runs through the

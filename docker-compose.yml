@@ -19,6 +19,15 @@ services:
       # Selects the model via ClaudeCLILLMClient.ALIAS_MODELS; unset to fall
       # back to run_rounds.py's default (non-CLI) LLM client instead.
       - CLAUDE_RSI_CLI_ALIAS=${CLAUDE_RSI_CLI_ALIAS:-claude-abliterated}
+      # Compiler candidates sampled per compile-retry attempt. 1 (default)
+      # is correct for a single-GPU Ollama backend, which just queues
+      # concurrent requests rather than truly parallelizing them -- only
+      # raise this if LOCALAI_HOST actually serves concurrent generations
+      # in parallel (multiple GPUs, OLLAMA_NUM_PARALLEL>1), otherwise
+      # candidates queue past ClaudeCLILLMClient's 600s timeout instead of
+      # raising the compile pass rate. See loop.py's
+      # compile_samples_per_attempt docstring.
+      - RSI_COMPILE_SAMPLES_PER_ATTEMPT=${RSI_COMPILE_SAMPLES_PER_ATTEMPT:-1}
     volumes:
       - .:/app
       - ~/.gitconfig:/home/appuser/.gitconfig:ro

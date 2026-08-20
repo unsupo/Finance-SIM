@@ -6,6 +6,22 @@ covers things that aren't obvious from reading the code: how the local-LLM
 client actually talks to its model, and how the RSI loop runs headless in
 production.
 
+## Current status: `rsi-loop` is stopped on the production LXC
+
+As of 2026-08-20, `rsi-loop` on the `finance-rsi` LXC is **manually
+stopped** (`docker compose stop`, not `down` — nothing deleted). It was
+running genuinely unattended and produced zero new versions across ~10
+hours and 15+ consecutive round failures with `claude-abliterated`
+(`gemma-abliterated:32k`, actually a 25.8B parameter model — slow and
+occasionally timing out on this hardware). See `CHANGELOG.md`'s 2026-08-20
+entry for the full writeup. Every safety mechanism worked correctly
+throughout (no crashes, clean round-skips, correct batch cycling) — this
+was a model-capability problem, not a bug. Before resuming, consider
+switching `CLAUDE_RSI_CLI_ALIAS` to `claude-coder` (not yet tried) rather
+than just restarting as-is, since the failure pattern was deterministic
+and unlikely to self-resolve. Resume: `ssh root@192.168.1.140 "cd
+/opt/finance-rsi && docker compose up -d rsi-loop"`.
+
 ## `ClaudeCLILLMClient` — talking to local Ollama models via the Claude Code CLI
 
 `src/finance_rsi/agents/client.py`'s `ClaudeCLILLMClient` runs strategy
@@ -152,12 +168,29 @@ hygiene:
 
 - **`max_compile_retries = 8`**, not 3 — tuned for the local/small model
   tier this pipeline actually runs, not a frontier-model default.
-- **Best-of-N sampling**: each attempt fires `_COMPILE_SAMPLES_PER_ATTEMPT`
-  (3) compiler candidates concurrently and takes the first that passes,
-  instead of one candidate per attempt. Because Ollama-backed generation
-  queues on the single loaded model/GPU (same as the existing lens-proposal
-  `ThreadPoolExecutor`), this raises pass odds per attempt without buying a
-  wall-clock speedup on the LLM calls themselves.
+- **Best-of-N sampling, defaulting to N=1 (sequential)**: each attempt can
+  fire `RSI_COMPILE_SAMPLES_PER_ATTEMPT` compiler candidates concurrently
+  and take the first that passes, instead of one candidate per attempt.
+  Shipped defaulting to 3, then reverted to 1 after live observation on the
+  production LXC: this pipeline's Ollama backend is single-GPU and
+  serializes model calls regardless, so N>1 doesn't parallelize
+  generation, it just queues candidates behind each other — which was
+  observed pushing a candidate's wait past `ClaudeCLILLMClient`'s 600s
+  timeout, causing an outright failure a sequential call wouldn't have hit.
+  Only raise this above 1 if the actual `LOCALAI_HOST` backend serves
+  concurrent generations in parallel (multiple GPUs, `OLLAMA_NUM_PARALLEL>1`).
+  **N=1 alone didn't stop the timeouts, though** — the real cause was
+  prompt size, not concurrency: `_update_guide_with_failure`'s duplicate
+  check sends the entire guide file + the full failed source + the error
+  into one LLM call on every failed attempt, and at the guide's old 40-entry
+  cap that alone was big enough to approach a local model's ceiling with
+  zero concurrency involved. Fixed at the source: `_GUIDE_MAX_ENTRIES`
+  40 → 20, and `ClaudeCLILLMClient`'s default timeout 600 → 900. If a
+  "timed out after Ns" error shows up again, check what's actually in the
+  failing prompt (`docker top` + look at the running `claude` process's
+  args) before assuming it's concurrency — it usually isn't, this pipeline
+  builds several large auxiliary prompts (guide dedup, lesson dedup, guide
+  content itself) beyond just the main compiler call.
 - **`prompts/nautilus_trader_examples.md`**: verified BAD->GOOD source
   pairs (only recorded when a retry *actually* succeeds after a prior
   failure in the same round — never a guessed fix), injected into the

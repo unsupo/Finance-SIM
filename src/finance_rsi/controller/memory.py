@@ -166,7 +166,19 @@ class VersionStore:
             if prompt_path.exists():
                 paths_to_add.append(str(prompt_path))
         subprocess.run(
-            ["git", "add", *paths_to_add],
+            # -f: this repo's job is to track exactly these paths,
+            # regardless of any .gitignore present in the working tree.
+            # The app-code repo's .gitignore (a different, separate git
+            # repo that happens to share this same working tree on the
+            # finance-rsi LXC) deliberately excludes runs/ and these prompt
+            # files -- that .gitignore still gets synced here by the
+            # ansible deploy (it's ordinary app config, correctly synced
+            # like any other file), so a plain `git add` on this repo
+            # started silently refusing to add anything the moment that
+            # exclusion was introduced. Explicit paths + -f sidesteps
+            # gitignore entirely rather than depending on two independent
+            # repos' ignore rules staying compatible.
+            ["git", "add", "-f", *paths_to_add],
             cwd=git_cwd,
             check=True,
             capture_output=True,
