@@ -8,8 +8,14 @@ __pycache__/
 htmlcov/
 *.log
 
-# Large/generated backtest artifacts (structured run metadata is tracked; raw
-# catalogs and heavy parquet output are not).
-runs/*/catalog/
+# Run history and everything the RSI loop mutates at runtime lives in its
+# own repo (github.com/unsupo/Finance-RSI, committed by VersionStore
+# directly on the finance-rsi LXC) -- this repo is app code only.
+runs/
+prompts/nautilus_trader_guide.md
+prompts/strategy_lessons.md
+prompts/nautilus_trader_examples.md
+prompts/capability_requests.md
+
 data/sample/*.parquet
 .DS_Store

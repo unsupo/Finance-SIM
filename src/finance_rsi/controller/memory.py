@@ -4,9 +4,10 @@ Every RSI-loop iteration (strategy source + engine config + metrics + judge
 feedback) is written to ``runs/vNNNN/`` as plain files, indexed in
 ``runs/index.json`` for fast programmatic lookup (e.g. "best net Sharpe so
 far"), and -- when the working tree is a git repo -- committed and tagged
-``vNNNN`` so the full history is also browsable/diffable with ordinary git
-tooling (``git log --oneline -- runs/``, ``git diff v0003 v0007``,
-``git show v0004:runs/v0004/strategy.py``).
+``vNNNN`` (along with the current state of the runtime-mutated guide/lesson
+prompt files, see ``_RUNTIME_PROMPT_FILES``) so the full history is also
+browsable/diffable with ordinary git tooling (``git log --oneline -- runs/``,
+``git diff v0003 v0007``, ``git show v0004:runs/v0004/strategy.py``).
 
 ``rollback_to`` never rewrites history; it materializes a past version's
 files into ``runs/current/`` as a working copy, so moving back and forth
@@ -141,14 +142,31 @@ class VersionStore:
 
         return record
 
+    # Runtime-mutated prompt files (guide/lessons the loop writes to on
+    # failures and successes -- see controller/loop.py's
+    # _update_guide_with_failure and _extract_and_persist_strategy_lesson)
+    # live alongside runs/, not inside it. Committed with every version so
+    # the guide/lesson history is as durable and diffable as the versions
+    # themselves, instead of being plain uncommitted files.
+    _RUNTIME_PROMPT_FILES = (
+        "prompts/nautilus_trader_guide.md",
+        "prompts/strategy_lessons.md",
+        "prompts/capability_requests.md",
+    )
+
     def _git_commit_version(self, version_dir: Path, record: VersionRecord) -> None:
         net = record.metrics.get("net_return_pct")
         summary = f"{record.label} (net return {net:+.2f}%)" if net is not None else record.label
         message = f"RSI loop: {record.version_id} - {summary}".strip()
 
         git_cwd = self.root.resolve()
+        paths_to_add = [str(version_dir.resolve()), str(self._index_path().resolve())]
+        for rel_path in self._RUNTIME_PROMPT_FILES:
+            prompt_path = (self.root.resolve().parent / rel_path)
+            if prompt_path.exists():
+                paths_to_add.append(str(prompt_path))
         subprocess.run(
-            ["git", "add", str(version_dir.resolve()), str(self._index_path().resolve())],
+            ["git", "add", *paths_to_add],
             cwd=git_cwd,
             check=True,
             capture_output=True,
@@ -168,6 +186,33 @@ class VersionStore:
             check=True,
             capture_output=True,
         )
+        self._git_push_if_remote_configured(git_cwd)
+
+    def _git_push_if_remote_configured(self, git_cwd: Path) -> None:
+        """Best-effort push to 'origin', if one is configured -- e.g. a
+        GitHub remote authenticated via a stored credential helper on the
+        host running the loop. Local commit/tag above is the durability
+        guarantee this class actually promises; push is opportunistic
+        on top of that, so a transient network/auth failure here is logged
+        and swallowed rather than raised -- it must never break the RSI
+        loop itself, which doesn't otherwise depend on network access."""
+        has_remote = subprocess.run(
+            ["git", "remote", "get-url", "origin"],
+            cwd=git_cwd,
+            capture_output=True,
+            check=False,
+        ).returncode == 0
+        if not has_remote:
+            return
+        push = subprocess.run(
+            ["git", "push", "-u", "origin", "HEAD", "--tags"],
+            cwd=git_cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if push.returncode != 0:
+            print(f"Warning: git push to origin failed (local commit/tag still saved): {push.stderr}")
 
     def load_version(self, version_id: str) -> VersionRecord:
         manifest_path = self.root / version_id / "manifest.json"

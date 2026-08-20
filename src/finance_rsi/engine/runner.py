@@ -97,6 +97,7 @@ class BacktestRunner:
                 bar_type=bar_type,
                 venue=venue,
                 currency=currency,
+                daily_borrow_rate=cfg.venue.daily_borrow_rate_bps,
             )
         )
         engine.add_actor(recorder)

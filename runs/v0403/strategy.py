@@ -1,1 +1,0 @@
-testbed adapter: Momentum (10mo SMA) VTI

@@ -11,6 +11,7 @@ dependencies = [
     "pydantic>=2.7",
     "pyarrow>=16.0",
     "matplotlib>=3.9",
+    "google-auth",
 ]
 
 [project.optional-dependencies]

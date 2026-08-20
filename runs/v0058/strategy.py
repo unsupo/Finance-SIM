@@ -1,1 +1,0 @@
-testbed adapter: Mean-Reversion (improved) VTI

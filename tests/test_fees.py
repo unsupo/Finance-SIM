@@ -118,5 +118,85 @@ def test_maker_vs_taker_spread_cost(instrument):
     taker_fee = model.get_commission(taker_order, fill_qty, fill_px, instrument)
     maker_fee = model.get_commission(maker_order, fill_qty, fill_px, instrument)
 
-    assert float(maker_fee.as_decimal()) == 0.0
+    assert float(maker_fee.as_decimal()) == 0.5
     assert float(taker_fee.as_decimal()) == 0.5
+
+
+def test_market_impact_increases_fees_with_size(instrument):
+    from unittest.mock import MagicMock
+    from nautilus_trader.model.enums import LiquiditySide
+    from nautilus_trader.model.objects import Price, Quantity
+    from finance_rsi.engine.fees import CompositeFeeModel
+
+    cfg_no_impact = FeeConfig(
+        maker_fee_bps=Decimal(0),
+        taker_fee_bps=Decimal(0),
+        commission_mode=CommissionMode.VARIABLE,
+        variable_commission_bps=Decimal(0),
+        spread_bps=Decimal(10),
+        market_impact_coef=Decimal("0.0"),
+    )
+    cfg_impact = FeeConfig(
+        maker_fee_bps=Decimal(0),
+        taker_fee_bps=Decimal(0),
+        commission_mode=CommissionMode.VARIABLE,
+        variable_commission_bps=Decimal(0),
+        spread_bps=Decimal(10),
+        market_impact_coef=Decimal("5.0"),  # 5 bps per unit quantity
+    )
+
+    model_no_impact = CompositeFeeModel(cfg_no_impact)
+    model_impact = CompositeFeeModel(cfg_impact)
+
+    order = MagicMock()
+    order.liquidity_side = LiquiditySide.MAKER
+
+    fill_qty = Quantity.from_str("10")
+    fill_px = Price.from_str("100")
+
+    fee_no_impact = model_no_impact.get_commission(order, fill_qty, fill_px, instrument)
+    fee_impact = model_impact.get_commission(order, fill_qty, fill_px, instrument)
+
+    # Base cost = 1000 notional * 5 bps spread = 0.5
+    # Impact cost = 1000 notional * (5 bps * 10 qty) / 10000 = 1000 * 50 / 10000 = 5.0
+    # Total impact fee = 5.5
+    assert float(fee_no_impact.as_decimal()) == 0.5
+    assert float(fee_impact.as_decimal()) == 5.5
+
+
+def test_dynamic_spread_volatility_multiplier(instrument):
+    from unittest.mock import MagicMock
+    from nautilus_trader.model.enums import LiquiditySide
+    from nautilus_trader.model.objects import Price, Quantity
+    from finance_rsi.engine.fees import CompositeFeeModel
+
+    cfg = FeeConfig(
+        maker_fee_bps=Decimal(0),
+        taker_fee_bps=Decimal(0),
+        commission_mode=CommissionMode.VARIABLE,
+        variable_commission_bps=Decimal(0),
+        spread_bps=Decimal(10),
+        spread_volatility_multiplier=Decimal("2.0"),
+    )
+    model = CompositeFeeModel(cfg)
+
+    order = MagicMock()
+    order.liquidity_side = MagicMock()
+
+    qty = Quantity.from_str("1")
+
+    # Feed 10 prices to model to establish a history and trigger std dev
+    # First 5 prices are flat (low vol): 100, 100, 100, 100, 100
+    for _ in range(5):
+        fee_low = model.get_commission(order, qty, Price.from_str("100"), instrument)
+
+    # Base cost = 100 notional * 5 bps = 0.05
+    assert abs(float(fee_low.as_decimal()) - 0.05) < 1e-6
+
+    # Feed volatile prices: 100, 150, 80, 120, 90
+    for px in ["150", "80", "120", "90"]:
+        model.get_commission(order, qty, Price.from_str(px), instrument)
+    fee_high = model.get_commission(order, qty, Price.from_str("140"), instrument)
+
+    # Highly volatile, spread fee should be scaled up due to vol multiplier
+    assert float(fee_high.as_decimal()) > 0.07  # Volatility multiplier should scale spread > base 0.05

@@ -1,0 +1,41 @@
+services:
+  rsi-loop:
+    build: .
+    image: finance-rsi:latest
+    user: "${UID:-501}:${GID:-20}"
+    # Unattended operation: individual round failures are now caught and
+    # skipped inside scripts/run_rounds.py, so a crash here means something
+    # genuinely unexpected (not just one bad LLM-generated strategy) --
+    # restart rather than leave it dead. Also restarts a normal successful
+    # exit (all 5 rounds done), which is intended: this keeps the RSI loop
+    # running continuously rather than a one-shot batch.
+    restart: unless-stopped
+    environment:
+      - MPLBACKEND=Agg
+      - HOME=/home/appuser
+      # Ollama host reachable from the LXC; override with your own if this
+      # doesn't run on the same LAN as 192.168.1.204.
+      - LOCALAI_HOST=${LOCALAI_HOST:-192.168.1.204}
+      # Selects the model via ClaudeCLILLMClient.ALIAS_MODELS; unset to fall
+      # back to run_rounds.py's default (non-CLI) LLM client instead.
+      - CLAUDE_RSI_CLI_ALIAS=${CLAUDE_RSI_CLI_ALIAS:-claude-abliterated}
+    volumes:
+      - .:/app
+      - ~/.gitconfig:/home/appuser/.gitconfig:ro
+      # Same credential store VersionStore's git push (see memory.py) needs
+      # to authenticate to origin -- HOME is /home/appuser inside the
+      # container, so git looks here, not at the host's ~/.git-credentials.
+      - ~/.git-credentials:/home/appuser/.git-credentials:ro
+    command: ["python", "scripts/run_rounds.py"]
+
+  rank-strategies:
+    build: .
+    image: finance-rsi:latest
+    user: "${UID:-501}:${GID:-20}"
+    environment:
+      - MPLBACKEND=Agg
+      - HOME=/home/appuser
+    volumes:
+      - .:/app
+      - ~/.gitconfig:/home/appuser/.gitconfig:ro
+    command: ["python", "scripts/rank_strategies.py"]

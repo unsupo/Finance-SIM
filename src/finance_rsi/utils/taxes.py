@@ -22,6 +22,8 @@ def calculate_tax_liability(
 ) -> float:
     """Calculate total tax liability for a backtest run.
 
+    Includes proportional wash-sale loss disallowance if enabled.
+
     Parameters
     ----------
     positions : pd.DataFrame
@@ -37,46 +39,91 @@ def calculate_tax_liability(
     if len(positions) == 0:
         return 0.0
 
-    # Ensure we only process closed positions
-    closed = positions[positions["ts_closed"].notna()].copy()
+    if config.account_type != "TAXABLE":
+        # No tax event on buys/sells inside either wrapper -- see
+        # TaxConfig.account_type docstring for what this does and doesn't
+        # capture (e.g. TRADITIONAL_IRA's eventual withdrawal tax is out
+        # of scope).
+        return 0.0
+
+    df = positions.copy()
+    df["ts_opened"] = pd.to_datetime(df["ts_opened"])
+    df["ts_closed"] = pd.to_datetime(df["ts_closed"])
+    df["pnl"] = df["realized_pnl"].apply(_parse_money)
+    df["basis_adjustment"] = 0.0
+    if "quantity" in df.columns:
+        df["quantity_parsed"] = df["quantity"].astype(float)
+    else:
+        df["quantity_parsed"] = 1.0
+
+    # We only compute tax on positions that are closed.
+    closed = df[df["ts_closed"].notna()].sort_values("ts_closed").copy()
     if len(closed) == 0:
         return 0.0
 
-    # Parse timestamps
-    closed["ts_opened"] = pd.to_datetime(closed["ts_opened"])
-    closed["ts_closed"] = pd.to_datetime(closed["ts_closed"])
-
-    # Parse PnL to float
-    closed["pnl"] = closed["realized_pnl"].apply(_parse_money)
-
-    # Chronological sort
-    closed = closed.sort_values("ts_closed").reset_index(drop=True)
-
-    # 1. Wash Sale Loss Disallowance
+    # 1. Wash Sale Loss Disallowance and Basis Adjustment
+    closed["pnl_taxable"] = closed["pnl"]
     if config.wash_sale_enabled:
-        disallowed = np.zeros(len(closed), dtype=bool)
         window = pd.Timedelta(days=config.wash_sale_window_days)
+        available_shares = df["quantity_parsed"].copy()
+
         for i in range(len(closed)):
-            if closed.loc[i, "pnl"] >= 0:
+            orig_idx_i = closed.index[i]
+            pnl_i = closed.loc[orig_idx_i, "pnl"] - df.loc[orig_idx_i, "basis_adjustment"]
+
+            if pnl_i >= 0:
+                closed.loc[orig_idx_i, "pnl_taxable"] = pnl_i
                 continue
 
-            # Look for other positions of the same instrument opened within the window
-            inst_id = closed.loc[i, "instrument_id"]
-            ts_closed_i = closed.loc[i, "ts_closed"]
+            inst_id = closed.loc[orig_idx_i, "instrument_id"]
+            ts_closed_i = closed.loc[orig_idx_i, "ts_closed"]
+            qty_i = float(closed.loc[orig_idx_i, "quantity_parsed"])
+            if qty_i <= 0:
+                closed.loc[orig_idx_i, "pnl_taxable"] = pnl_i
+                continue
 
-            # Check other positions
-            for j in range(len(closed)):
-                if i == j:
+            # Find matching replacement positions in window
+            remaining_loss_qty = qty_i
+            disallowed_loss_pnl = 0.0
+
+            for idx in df.index:
+                if idx == orig_idx_i:
                     continue
-                if closed.loc[j, "instrument_id"] != inst_id:
+                if df.loc[idx, "instrument_id"] != inst_id:
                     continue
 
-                ts_opened_j = closed.loc[j, "ts_opened"]
-                if abs(ts_opened_j - ts_closed_i) <= window:
-                    disallowed[i] = True
+                opened_utc = df.loc[idx, "ts_opened"].tz_convert("UTC") if df.loc[idx, "ts_opened"].tz is not None else df.loc[idx, "ts_opened"]
+                closed_utc = ts_closed_i.tz_convert("UTC") if ts_closed_i.tz is not None else ts_closed_i
+                opened_date = opened_utc.normalize()
+                closed_date = closed_utc.normalize()
+                days_diff = abs((opened_date - closed_date).days)
+                if days_diff > config.wash_sale_window_days:
+                    continue
+
+                avail = available_shares.loc[idx]
+                if avail <= 0:
+                    continue
+
+                matched_qty = min(remaining_loss_qty, avail)
+                available_shares.loc[idx] -= matched_qty
+                remaining_loss_qty -= matched_qty
+
+                # Proportional PnL adjustment
+                disallowed_chunk = abs(pnl_i) * (matched_qty / qty_i)
+                disallowed_loss_pnl += disallowed_chunk
+                df.loc[idx, "basis_adjustment"] += disallowed_chunk
+
+                # Adjust holding period of the replacement position by subtracting loss duration
+                loss_duration = ts_closed_i - df.loc[orig_idx_i, "ts_opened"]
+                df.loc[idx, "ts_opened"] -= loss_duration
+                if idx in closed.index:
+                    closed.loc[idx, "ts_opened"] -= loss_duration
+
+                if remaining_loss_qty <= 0:
                     break
 
-        closed["pnl_taxable"] = np.where(disallowed, 0.0, closed["pnl"])
+            # The taxable PnL is the original PnL (negative) plus the disallowed loss (positive)
+            closed.loc[orig_idx_i, "pnl_taxable"] = pnl_i + disallowed_loss_pnl
     else:
         closed["pnl_taxable"] = closed["pnl"]
 
@@ -167,3 +214,47 @@ def calculate_tax_liability(
         total_tax += year_tax
 
     return total_tax
+
+
+def after_tax_equity_curve(
+    positions: pd.DataFrame,
+    equity_curve: pd.Series,
+    config: TaxConfig,
+) -> pd.Series:
+    """Step the pretax equity curve down at each tax-year boundary by the
+    *cumulative* tax owed through that year, for charting.
+
+    This looks trivial and was hand-rewritten (wrong, three separate times)
+    as an inline script snippet before being promoted here: the natural
+    first attempt loops over tax years and does ``curve -= cum_tax`` for
+    each one, which is a bug -- cum_tax from ``calculate_tax_liability`` is
+    already the *cumulative* total through that year, so subtracting it
+    once per loop iteration stacks every prior year's cumulative total on
+    top of the others instead of the latest one simply superseding them.
+    On a 9-tax-year backtest this understated after-tax equity by ~2x
+    versus the correct figure (confirmed against `calculate_tax_liability`
+    called once on the full position set). The fix is to *assign* the
+    running deduction rather than subtract into an accumulator.
+    """
+    # A strategy that never opens a position (a dud agent proposal, or a
+    # baseline that simply never triggered in a short window) produces a
+    # positions_report with zero rows *and no columns at all* -- indexing
+    # "ts_closed" on that raises KeyError before the len(closed) == 0 guard
+    # below is ever reached. Check for the column's existence first.
+    if len(positions) == 0 or "ts_closed" not in positions.columns:
+        return equity_curve.copy()
+
+    closed = positions[positions["ts_closed"].notna()].copy()
+    if len(closed) == 0:
+        return equity_curve.copy()
+
+    closed["ts_closed"] = pd.to_datetime(closed["ts_closed"])
+    years = sorted(closed["ts_closed"].dt.year.unique())
+
+    deduction = pd.Series(0.0, index=equity_curve.index)
+    for year in years:
+        subset = closed[closed["ts_closed"].dt.year <= year]
+        cumulative_tax = calculate_tax_liability(subset, config)
+        deduction.loc[deduction.index.year >= (year + 1)] = cumulative_tax
+
+    return equity_curve - deduction

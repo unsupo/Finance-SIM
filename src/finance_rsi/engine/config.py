@@ -57,6 +57,13 @@ class FeeConfig(BaseModel):
     simulation, applied uniformly to both resting and aggressive fills.
     """
 
+    spread_volatility_multiplier: Decimal = Field(default=Decimal("0.0"), ge=0)
+    """Coefficient to scale the spread based on rolling price volatility.
+    If 0, spread is constant. If > 0, spread scales dynamically."""
+
+    market_impact_coef: Decimal = Field(default=Decimal("0.0"), ge=0)
+    """Coefficient for size-based market impact cost (bps per unit of fill quantity)."""
+
 
 class SlippageConfig(BaseModel):
     """Probabilistic fill-price slippage and message latency."""
@@ -89,6 +96,12 @@ class VenueConfig(BaseModel):
 
     max_leverage: Decimal = Field(default=Decimal("2.0"), gt=0)
 
+    daily_borrow_rate_bps: Decimal = Field(default=Decimal("0.0"), ge=0)
+    """Daily interest rate/borrow fee charged on short positions, in basis points of position value."""
+
+    risk_free_rate: Decimal = Field(default=Decimal("0.0"), ge=0)
+    """Annualized risk-free rate used for Sharpe ratio calculation (e.g. 0.04 for 4%)."""
+
 
 class EngineConfig(BaseModel):
     """Top-level engine configuration passed to :class:`BacktestRunner`."""
@@ -115,11 +128,28 @@ class TaxConfig(BaseModel):
     NIIT, AMT, qualified-dividend treatment, Section 1256 60/40 contracts.
     """
 
+    account_type: Literal["TAXABLE", "ROTH_IRA", "TRADITIONAL_IRA"] = "TAXABLE"
+    """Buying/selling inside ROTH_IRA or TRADITIONAL_IRA triggers no tax
+    event at all -- no short/long-term distinction, no wash-sale rule, no
+    turnover penalty -- so a high-turnover strategy's tax drag (see the
+    naive-RSI and SMA-cross experiments) simply doesn't exist inside either
+    wrapper. The difference between the two account types is outside a
+    backtest's scope: ROTH_IRA is genuinely tax-free on qualified
+    withdrawal (contributions were already after-tax); TRADITIONAL_IRA
+    only *defers* tax to an eventual ordinary-income-rate withdrawal this
+    model doesn't simulate (unknown future bracket, unknown withdrawal
+    date). Both return $0 tax_liability from `calculate_tax_liability`,
+    which is exact for ROTH_IRA and an intentional simplification (ignores
+    the deferred bill) for TRADITIONAL_IRA.
+    """
+
     short_term_rate: Decimal = Field(default=Decimal("0.37"), ge=0, le=1)
-    """Applied to gains on positions held <= 365 days (ordinary-income proxy)."""
+    """Applied to gains on positions held <= 365 days (ordinary-income proxy).
+    Ignored when account_type != "TAXABLE"."""
 
     long_term_rate: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
-    """Applied to gains on positions held > 365 days."""
+    """Applied to gains on positions held > 365 days.
+    Ignored when account_type != "TAXABLE"."""
 
     wash_sale_enabled: bool = True
     wash_sale_window_days: int = Field(default=30, ge=0)

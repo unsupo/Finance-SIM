@@ -1,1 +1,0 @@
-testbed adapter: Buy&Hold VTI

@@ -1,61 +1,23 @@
 #!/usr/bin/env python3
-"""Fetch split/dividend-adjusted daily OHLCV from Yahoo Finance's chart API
-and write it in the schema BacktestRunner expects (timestamp, open, high,
-low, close, volume).
+"""CLI wrapper around finance_rsi.data.yahoo.fetch_adjusted_ohlcv --
+fetches split/dividend-adjusted daily OHLCV and writes it to data/sample/
+in the schema BacktestRunner expects.
 
-Raw OHLC is rescaled by the adjclose/close ratio so a single BUY-and-hold
-backtest correctly reflects total return (splits + dividends), the same way
-a real brokerage statement would. This is real market data, not a
-reproducible synthetic fixture -- rerunning later will pull an updated
-window and won't byte-for-byte match a prior run.
+The actual fetching logic lives in the package (src/finance_rsi/data/yahoo.py),
+not here: this script is a thin CLI entry point, and other package code
+(e.g. YahooFinancePriceRepository) depends on the package implementation,
+never on this script.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-import urllib.request
+import sys
 from pathlib import Path
 
-import pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-
-
-def fetch_adjusted_ohlcv(symbol: str, range_: str = "10y") -> pd.DataFrame:
-    url = (
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
-        f"?range={range_}&interval=1d&events=div,splits"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": _UA})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.load(resp)
-
-    result = data["chart"]["result"][0]
-    timestamps = result["timestamp"]
-    quote = result["indicators"]["quote"][0]
-    adjclose = result["indicators"]["adjclose"][0]["adjclose"]
-
-    df = pd.DataFrame(
-        {
-            "timestamp": pd.to_datetime(timestamps, unit="s", utc=True).normalize(),
-            "open": quote["open"],
-            "high": quote["high"],
-            "low": quote["low"],
-            "close": quote["close"],
-            "volume": quote["volume"],
-            "adjclose": adjclose,
-        }
-    ).dropna()
-
-    # Rescale OHLC by the split/dividend adjustment factor so the whole bar
-    # (not just the close) reflects total return -- otherwise a strategy
-    # that trades intrabar would see a discontinuity at every split/dividend.
-    factor = df["adjclose"] / df["close"]
-    for col in ("open", "high", "low", "close"):
-        df[col] = df[col] * factor
-
-    return df[["timestamp", "open", "high", "low", "close", "volume"]]
+from finance_rsi.data.yahoo import fetch_adjusted_ohlcv  # noqa: E402
 
 
 def main() -> None:

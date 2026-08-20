@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from finance_rsi.engine.example_strategy import SmaCrossConfig, SmaCrossStrategy
 from finance_rsi.engine.runner import BacktestRunner
 from finance_rsi.utils.metrics import BacktestMetrics, compute_metrics
@@ -85,3 +87,105 @@ def test_resampling_equities_vs_crypto():
 
     assert len(returns_365) == 3
     assert len(returns_252) == 1
+
+
+def test_max_drawdown_duration_finds_longest_underwater_stretch():
+    import pandas as pd
+
+    from finance_rsi.utils.metrics import _max_drawdown_duration_days
+
+    idx = pd.date_range("2020-01-01", periods=6, freq="D", tz="UTC")
+    # peak(100) -> dip 5 days -> new peak(110) -> dip 1 day, still underwater at series end
+    equity = pd.Series([100, 90, 90, 90, 90, 110], index=idx)
+    assert _max_drawdown_duration_days(equity) == pytest.approx(4.0)
+
+    idx2 = pd.date_range("2020-01-01", periods=3, freq="D", tz="UTC")
+    always_up = pd.Series([100, 110, 120], index=idx2)
+    assert _max_drawdown_duration_days(always_up) == 0.0
+
+
+def test_sortino_ratio_is_zero_with_no_downside_returns():
+    import pandas as pd
+
+    from finance_rsi.utils.metrics import _sortino_ratio
+
+    idx = pd.date_range("2020-01-01", periods=10, freq="B", tz="UTC")
+    equity = pd.Series([100 * (1.01**i) for i in range(10)], index=idx)
+    assert _sortino_ratio(equity, periods_per_year=252) == 0.0
+
+
+def test_benchmark_relative_metrics_identical_curves_have_beta_one_zero_alpha():
+    import pandas as pd
+
+    from finance_rsi.utils.metrics import compute_benchmark_relative_metrics
+
+    idx = pd.date_range("2020-01-01", periods=50, freq="B", tz="UTC")
+    equity = pd.Series([100 * (1.001**i) for i in range(50)], index=idx)
+
+    result = compute_benchmark_relative_metrics(equity, equity, periods_per_year=252)
+    assert result.beta == pytest.approx(1.0, abs=1e-6)
+    assert result.alpha_pct == pytest.approx(0.0, abs=1e-6)
+    assert result.tracking_error_pct == pytest.approx(0.0, abs=1e-6)
+
+
+def test_benchmark_relative_metrics_detects_leverage_as_higher_beta():
+    import numpy as np
+    import pandas as pd
+
+    from finance_rsi.utils.metrics import compute_benchmark_relative_metrics
+
+    idx = pd.date_range("2020-01-01", periods=200, freq="B", tz="UTC")
+    rng = np.random.default_rng(1)
+    benchmark_returns = rng.normal(0.0005, 0.01, 200)
+    # Arithmetic (not log) compounding, so pct_change recovers the exact
+    # per-day returns used to build each curve -- a 2x-levered clone of
+    # the benchmark's returns should then measure as exactly beta=2, alpha=0.
+    benchmark_equity = pd.Series(100 * np.cumprod(1 + benchmark_returns), index=idx)
+    levered_equity = pd.Series(100 * np.cumprod(1 + 2 * benchmark_returns), index=idx)
+
+    result = compute_benchmark_relative_metrics(levered_equity, benchmark_equity, periods_per_year=252)
+    assert result.beta == pytest.approx(2.0, abs=0.01)
+    assert result.alpha_pct == pytest.approx(0.0, abs=0.5)
+
+
+def test_benchmark_relative_metrics_flags_a_real_alpha_as_significant():
+    import numpy as np
+    import pandas as pd
+
+    from finance_rsi.utils.metrics import compute_benchmark_relative_metrics
+
+    idx = pd.date_range("2020-01-01", periods=500, freq="B", tz="UTC")
+    rng = np.random.default_rng(2)
+    benchmark_returns = rng.normal(0.0003, 0.01, 500)
+    idiosyncratic_noise = rng.normal(0.0, 0.005, 500)
+    true_daily_alpha = 0.001  # ~25%/yr, deliberately large relative to noise
+
+    benchmark_equity = pd.Series(100 * np.cumprod(1 + benchmark_returns), index=idx)
+    strategy_returns = benchmark_returns + true_daily_alpha + idiosyncratic_noise
+    strategy_equity = pd.Series(100 * np.cumprod(1 + strategy_returns), index=idx)
+
+    result = compute_benchmark_relative_metrics(strategy_equity, benchmark_equity, periods_per_year=252)
+    assert result.alpha_pct > 15.0  # roughly recovers the ~25%/yr true alpha
+    assert abs(result.alpha_t_stat) > 2.0
+    assert result.alpha_p_value < 0.05
+
+
+def test_benchmark_relative_metrics_does_not_flag_pure_noise_as_significant():
+    import numpy as np
+    import pandas as pd
+
+    from finance_rsi.utils.metrics import compute_benchmark_relative_metrics
+
+    idx = pd.date_range("2020-01-01", periods=250, freq="B", tz="UTC")
+    rng = np.random.default_rng(3)
+    benchmark_returns = rng.normal(0.0003, 0.01, 250)
+    # No true alpha at all -- strategy is just the benchmark plus
+    # independent noise with zero mean.
+    strategy_returns = benchmark_returns + rng.normal(0.0, 0.005, 250)
+
+    benchmark_equity = pd.Series(100 * np.cumprod(1 + benchmark_returns), index=idx)
+    strategy_equity = pd.Series(100 * np.cumprod(1 + strategy_returns), index=idx)
+
+    result = compute_benchmark_relative_metrics(strategy_equity, benchmark_equity, periods_per_year=252)
+    assert abs(result.alpha_t_stat) < 2.0
+    assert result.alpha_p_value > 0.05

@@ -64,6 +64,15 @@ def make_instrument(
         ts_init=0,
         maker_fee=maker_fee_bps / Decimal(10000),
         taker_fee=taker_fee_bps / Decimal(10000),
+        # Left unset, these default to None -- a real, recurring source of
+        # agent-generated-strategy crashes (AttributeError/TypeError on
+        # None.as_decimal(), None comparisons) that got rediscovered and
+        # guide.md-patched one call site at a time. min_quantity/min_price
+        # can't sensibly be smaller than one increment, so fix them at the
+        # source instead of relying on every future generated strategy to
+        # defensively null-check them.
+        min_quantity=size_increment,
+        min_price=price_increment,
     )
 
 
@@ -97,6 +106,14 @@ def make_equity_instrument(
         lot_size=Quantity.from_int(1),
         ts_event=0,
         ts_init=0,
+        # Whole-share trading -- can't buy less than one share, so
+        # min_quantity == lot_size. Left unset, this defaults to None (a
+        # real, recurring source of agent-generated-strategy crashes on
+        # None.as_decimal()/None comparisons). NautilusTrader's Equity
+        # class hardcodes min_price/max_price to None internally
+        # regardless of what's passed here -- that part genuinely can't be
+        # fixed at this layer, only min/max_quantity can.
+        min_quantity=Quantity.from_int(1),
     )
 
 
@@ -114,6 +131,29 @@ def bar_type_1day(instrument_id: InstrumentId) -> BarType:
         BarSpecification(1, BarAggregation.DAY, PriceType.LAST),
         AggregationSource.EXTERNAL,
     )
+
+
+def bar_type_1month(instrument_id: InstrumentId) -> BarType:
+    return BarType(
+        instrument_id,
+        BarSpecification(1, BarAggregation.MONTH, PriceType.LAST),
+        AggregationSource.EXTERNAL,
+    )
+
+
+def resample_to_monthly(df: pd.DataFrame) -> pd.DataFrame:
+    """Resample a daily OHLCV DataFrame to monthly bars.
+
+    For strategies published against monthly data (e.g. Meb Faber's
+    10-month moving-average timing rule) -- running the same rule on daily
+    closes checked every day is a materially different, faster-reacting
+    (more whipsaw-prone) strategy than what was actually researched.
+    """
+    indexed = df.set_index("timestamp")
+    monthly = indexed.resample("ME").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+    )
+    return monthly.dropna().reset_index()
 
 
 def load_ohlcv_csv(path: str | Path) -> pd.DataFrame:

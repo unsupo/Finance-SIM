@@ -1,1 +1,0 @@
-testbed adapter: RSI Pullback (v0532)

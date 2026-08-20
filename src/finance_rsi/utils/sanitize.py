@@ -91,6 +91,9 @@ def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
 _SAFE_BUILTINS = {
     name: getattr(_builtins_module, name)
     for name in (
+        "hasattr",
+        "getattr",
+        "setattr",
         "abs",
         "all",
         "any",
@@ -115,6 +118,7 @@ _SAFE_BUILTINS = {
         "sorted",
         "str",
         "sum",
+        "super",
         "tuple",
         "zip",
     )
@@ -191,7 +195,24 @@ def safe_exec_strategy_module(source: str, module_name: str = "generated_strateg
     if not result.ok:
         raise SanitizationError(result.violations)
 
+    import sys
+    import types
+
     namespace: dict = {"__name__": module_name, "__builtins__": _SAFE_BUILTINS}
+    
+    # Create and register a mock module in sys.modules so python's dataclasses
+    # module can inspect the namespace of classes compiled dynamically via exec.
+    mock_module = types.ModuleType(module_name)
+    mock_module.__dict__.update(namespace)
+    sys.modules[module_name] = mock_module
+
     code = compile(source, filename=f"<{module_name}>", mode="exec")
-    exec(code, namespace)  # noqa: S102 -- validated + restricted-builtins exec, by design
+    try:
+        exec(code, namespace)  # noqa: S102 -- validated + restricted-builtins exec, by design
+        mock_module.__dict__.update(namespace)
+    except Exception as e:
+        # Clean up on failure
+        sys.modules.pop(module_name, None)
+        raise e
+        
     return namespace
