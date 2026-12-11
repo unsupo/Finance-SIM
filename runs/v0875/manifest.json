@@ -1,0 +1,61 @@
+{
+  "version_id": "v0875",
+  "created_at": "2026-12-11T17:53:04.652411+00:00",
+  "label": "RSI Pullback (v0532) [2011-2021 (10y)]",
+  "parent_version": null,
+  "metrics": {
+    "starting_balance": 10000.0,
+    "ending_balance": 23103.05,
+    "gross_return_pct": 131.04269999999997,
+    "net_return_pct": 131.0305,
+    "cagr_pct": 8.73189848604734,
+    "sharpe_ratio": 0.900236396538027,
+    "max_drawdown_pct": 23.712433548884217,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "avg_profit_per_trade": 0.0,
+    "turnover_rate": 1.222382,
+    "total_commissions": 1.22,
+    "total_fee_drag_pct": 0.0122,
+    "fee_drag_of_gross_pnl_pct": 0.009309942484396308,
+    "tax_liability": 0.0,
+    "post_tax_return_pct": 131.0305,
+    "total_borrow_fees": 0.0,
+    "sortino_ratio": 0.974503973442523,
+    "max_drawdown_duration_days": 350.0
+  },
+  "engine_config": {
+    "fees": {
+      "maker_fee_bps": "0",
+      "taker_fee_bps": "0",
+      "commission_mode": "fixed",
+      "fixed_commission_per_fill": "0",
+      "variable_commission_bps": "0.0",
+      "spread_bps": "2",
+      "spread_volatility_multiplier": "0.0",
+      "market_impact_coef": "0.0"
+    },
+    "slippage": {
+      "prob_slippage": "0.05",
+      "base_latency_ms": 50,
+      "insert_latency_ms": 10,
+      "update_latency_ms": 10,
+      "cancel_latency_ms": 5,
+      "random_seed": 7
+    },
+    "venue": {
+      "venue_name": "SIM",
+      "starting_balance": "10000",
+      "currency": "USD",
+      "account_type": "CASH",
+      "max_leverage": "2.0",
+      "daily_borrow_rate_bps": "0.0",
+      "risk_free_rate": "0.0"
+    },
+    "log_level": "ERROR"
+  },
+  "judge_feedback": null,
+  "tags": [
+    "v0875"
+  ]
+}
